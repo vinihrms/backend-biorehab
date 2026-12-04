@@ -9,6 +9,7 @@ node_modules
 AGENTS.md
 FRONTEND_CONTEXT.md
 USER_DELETION_REVIEW.md
+adequações.md
 
 /src/generated/prisma
 
