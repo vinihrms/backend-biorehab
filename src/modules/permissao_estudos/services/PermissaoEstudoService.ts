@@ -5,7 +5,7 @@ import { AppError } from '../../../errors/app-error';
 import { HttpStatus } from '../../../utils/http-status';
 import EstudoRepository from '../../estudos/repositories/EstudoRepository';
 import PermissaoEstudoRepository from '../repositories/PermissaoEstudoRepository';
-import { Papel, Estudo } from '@prisma/client';
+import { Papel, Estudo, StatusEstudo } from '@prisma/client';
 import StudyAuthorization from '../../../authorization/StudyAuthorization';
 import UsuarioRepository from '../../usuarios/repositories/UsuarioRepository';
 
@@ -58,6 +58,20 @@ class PermissaoEstudoService extends BaseService {
             );
         }
 
+        if (
+            estudo.estudoCego &&
+            estudo.status !== StatusEstudo.PLANEJAMENTO &&
+            estudo.cegamentoQuebradoEm === null &&
+            data.papel === Papel.interventionist &&
+            usuario.id === userId
+        ) {
+            throw new AppError(
+                'BLINDING_CONFLICT_OF_INTEREST',
+                'Não é permitido atribuir o papel de intervencionista à própria conta com o estudo cego em andamento.',
+                HttpStatus.FORBIDDEN
+            );
+        }
+
         const permissao = await this.permissaoEstudoRepository.findByUsuarioAndEstudo(usuario.id, estudoId);
 
         if (permissao) {
@@ -100,6 +114,28 @@ class PermissaoEstudoService extends BaseService {
                 'PERMISSION_NOT_FOUND',
                 'Permissão não encontrada.',
                 HttpStatus.NOT_FOUND
+            );
+        }
+
+        if (permissao.papel === Papel.owner) {
+            throw new AppError(
+                'OWNER_PERMISSION_IMMUTABLE',
+                'O papel do proprietário do estudo não pode ser alterado.',
+                HttpStatus.CONFLICT
+            );
+        }
+
+        if (
+            estudo.estudoCego &&
+            estudo.status !== StatusEstudo.PLANEJAMENTO &&
+            estudo.cegamentoQuebradoEm === null &&
+            (data.papel === Papel.interventionist || permissao.papel === Papel.interventionist) &&
+            usuarioLogadoId === usuarioId
+        ) {
+            throw new AppError(
+                'BLINDING_CONFLICT_OF_INTEREST',
+                'Não é permitido assumir ou deixar o papel de intervencionista na própria conta com o estudo cego em andamento.',
+                HttpStatus.FORBIDDEN
             );
         }
 

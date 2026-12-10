@@ -9,6 +9,13 @@ import StatusRepository from '../repositories/StatusRepository';
 import { AlterarStatusInput } from '../schemas/status.schema';
 
 
+const TRANSICOES_PERMITIDAS: Record<StatusEstudo, StatusEstudo[]> = {
+    PLANEJAMENTO: [StatusEstudo.EM_ANDAMENTO, StatusEstudo.ARQUIVADO],
+    EM_ANDAMENTO: [StatusEstudo.COLETA_ENCERRADA],
+    COLETA_ENCERRADA: [StatusEstudo.ARQUIVADO],
+    ARQUIVADO: [],
+};
+
 class StatusService extends BaseService {
 
     private estudoRepository = new EstudoRepository;
@@ -25,7 +32,16 @@ class StatusService extends BaseService {
 
         await this.studyAuthorization.canManageStudy(userId, estudoId)
 
-        return this.statusRepository.alterarStatus(estudoId, data.status as StatusEstudo);
+        const novoStatus = data.status as StatusEstudo;
+        if (!TRANSICOES_PERMITIDAS[estudo.status].includes(novoStatus)) {
+            throw new AppError(
+                'INVALID_STATUS_TRANSITION',
+                `Transição de status inválida de ${estudo.status} para ${novoStatus}.`,
+                HttpStatus.CONFLICT
+            );
+        }
+
+        return this.statusRepository.alterarStatus(estudoId, novoStatus);
 
     }
 

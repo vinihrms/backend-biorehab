@@ -454,6 +454,7 @@ class CegamentoService extends BaseService {
     }
 
     await this.studyAuthorization.canManageInterventions(userId, participacao.estudo);
+    await StudyStatusValidation.canCollectData(participacao.estudo);
 
     const intervencao = await prisma.registroIntervencao.findFirst({
       where: { id: intervencaoId, participacaoEstudoId: participacaoId, deletedAt: null },
@@ -484,6 +485,7 @@ class CegamentoService extends BaseService {
     }
 
     await this.studyAuthorization.canManageInterventions(userId, participacao.estudo);
+    await StudyStatusValidation.canCollectData(participacao.estudo);
 
     const intervencao = await prisma.registroIntervencao.findFirst({
       where: { id: intervencaoId, participacaoEstudoId: participacaoId, deletedAt: null },

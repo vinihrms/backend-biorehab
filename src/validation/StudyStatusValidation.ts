@@ -26,6 +26,16 @@ class StudyStatusValidation {
         }
     }
 
+    async ensureNotClosed(estudo: Estudo) {
+        if (estudo?.status === "COLETA_ENCERRADA" || estudo?.status === "ARQUIVADO") {
+            throw new AppError(
+                'STUDY_CLOSED',
+                'Este estudo está encerrado ou arquivado e não permite alterações.',
+                HttpStatus.CONFLICT
+            );
+        }
+    }
+
 };
 
 export default new StudyStatusValidation();

@@ -1,6 +1,12 @@
 import type { Response } from 'express';
 import { Router } from 'express';
 import autenticacaoMiddleware, { RequestAutenticado } from './middlewares/auth.middleware';
+import {
+  authRateLimiter,
+  heavyOperationRateLimiter,
+  publicRecruitmentReadLimiter,
+  publicRecruitmentSubmitLimiter,
+} from './middlewares/rate-limit.middleware';
 import { uploadPlanilhaMiddleware } from './middlewares/upload.middleware';
 import authController from './modules/auth/controllers/AuthController';
 import CatalogoController from './modules/catalogo/controllers/CatalogoController';
@@ -30,8 +36,8 @@ const routes = Router();
 // AUTENTICAÇÃO
 // ============================================================================
 
-routes.post('/api/auth/cadastro', asyncHandler(authController.cadastrar));
-routes.post('/api/auth/login', asyncHandler(authController.login));
+routes.post('/api/auth/cadastro', authRateLimiter, asyncHandler(authController.cadastrar));
+routes.post('/api/auth/login', authRateLimiter, asyncHandler(authController.login));
 
 routes.get(
   '/api/auth/me',
@@ -60,9 +66,14 @@ routes.get('/api/ping', (_req, res) => {
 // ROTAS PÚBLICAS — RECRUTAMENTO / TRIAGEM DE VOLUNTÁRIOS
 // ============================================================================
 
-routes.get('/api/public/recrutamento/:tokenPublico', asyncHandler(RecrutamentoController.obterPublico));
+routes.get(
+  '/api/public/recrutamento/:tokenPublico',
+  publicRecruitmentReadLimiter,
+  asyncHandler(RecrutamentoController.obterPublico)
+);
 routes.post(
   '/api/public/recrutamento/:tokenPublico/inscricoes',
+  publicRecruitmentSubmitLimiter,
   asyncHandler(RecrutamentoController.inscreverPublico)
 );
 
@@ -406,17 +417,20 @@ routes.post(
 routes.post(
   '/api/estudos/:estudoId/importacao/analisar',
   autenticacaoMiddleware,
+  heavyOperationRateLimiter,
   uploadPlanilhaMiddleware,
   asyncHandler(ImportacaoController.analisar)
 );
 routes.post(
   '/api/estudos/:estudoId/importacao/validar',
   autenticacaoMiddleware,
+  heavyOperationRateLimiter,
   asyncHandler(ImportacaoController.validar)
 );
 routes.post(
   '/api/estudos/:estudoId/importacao/confirmar',
   autenticacaoMiddleware,
+  heavyOperationRateLimiter,
   asyncHandler(ImportacaoController.confirmar)
 );
 routes.get(
@@ -528,6 +542,7 @@ routes.patch(
 routes.post(
   '/api/estudos/:estudoId/exportar',
   autenticacaoMiddleware,
+  heavyOperationRateLimiter,
   asyncHandler(ExportController.exportar)
 );
 

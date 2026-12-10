@@ -1,5 +1,5 @@
 import { DataType, Prisma, Variavel } from '@prisma/client';
-import { Parser } from 'expr-eval';
+import { Parser, type ParserOptions } from 'expr-eval';
 import prisma from '../../../config/prisma';
 import { AppError } from '../../../errors/app-error';
 import { HttpStatus } from '../../../utils/http-status';
@@ -8,6 +8,7 @@ const VAR_TOKEN_REGEX = /\{v:(\d+)\}/g;
 const SYS_IDADE_REGEX = /\{sys:idade_anos\}/g;
 
 const parser = new Parser({
+  allowMemberAccess: false,
   operators: {
     logical: false,
     comparison: false,
@@ -15,8 +16,17 @@ const parser = new Parser({
     assignment: false,
     concatenate: false,
     in: false,
-  },
+    fndef: false,
+    array: false,
+  } as NonNullable<ParserOptions['operators']>,
 });
+
+const ALLOWED_FORMULA_FUNCTIONS = new Set(['min', 'max', 'pow', 'hypot', 'roundTo']);
+for (const fnName of Object.keys(parser.functions)) {
+  if (!ALLOWED_FORMULA_FUNCTIONS.has(fnName)) {
+    delete parser.functions[fnName];
+  }
+}
 
 export class FormulaEvaluationService {
   static extrairDependencias(formula: string): number[] {
@@ -103,7 +113,9 @@ export class FormulaEvaluationService {
     }
 
     // Teste seco de avaliação para validar funções e operadores
-    const testScope: Record<string, number> = { idade_anos: 30 };
+    const testScope: Record<string, number> = Object.assign(Object.create(null), {
+      idade_anos: 30,
+    });
     for (const depId of dependencias) {
       testScope[`v_${depId}`] = 2;
     }
@@ -314,7 +326,9 @@ export class FormulaEvaluationService {
         continue;
       }
 
-      const scope: Record<string, number> = { idade_anos: idadeAnos };
+      const scope: Record<string, number> = Object.assign(Object.create(null), {
+        idade_anos: idadeAnos,
+      });
       for (const depId of deps) {
         scope[`v_${depId}`] = valoresAtivos.get(depId)!;
       }

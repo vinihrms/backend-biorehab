@@ -110,6 +110,7 @@ class VisitaService extends BaseService {
         }
 
         await this.studyAuthorization.canCollectMeasurements(usuarioId, participacao.estudoId);
+        await this.validacaoStatus.canCollectData(participacao.estudo);
 
         const visita = await this.visitaRepository.buscaPorId(participacaoId, visitaId);
         if (!visita) {
@@ -126,6 +127,7 @@ class VisitaService extends BaseService {
         }
 
         await this.studyAuthorization.canCollectMeasurements(usuarioId, participacao.estudoId);
+        await this.validacaoStatus.canCollectData(participacao.estudo);
 
         const visita = await this.visitaRepository.buscaPorId(participacaoId, visitaId);
         if (!visita) {
@@ -142,6 +144,7 @@ class VisitaService extends BaseService {
         }
 
         await this.studyAuthorization.canCollectMeasurements(usuarioId, participacao.estudoId);
+        await this.validacaoStatus.canCollectData(participacao.estudo);
 
         const visita = await this.visitaRepository.buscaPorIdComDeletado(participacaoId, visitaId);
         if (!visita) {

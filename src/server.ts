@@ -1,6 +1,7 @@
-import cors from 'cors';
+import cors, { type CorsOptions } from 'cors';
 import dotenv from 'dotenv';
 import express from 'express';
+import helmet from 'helmet';
 import docsRouter from './openapi/docs.router';
 import errorMiddleware from './middlewares/error.middleware';
 import routes from './routes';
@@ -11,21 +12,53 @@ dotenv.config();
 
 const app = express();
 
-app.use(cors());
-app.use(express.json());
+const configuredOrigins = (process.env.CORS_ORIGINS ?? '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
 
-app.use(routes);
-app.use(errorMiddleware);
+const LOCAL_DEV_ORIGIN_REGEX = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
-const PORT = process.env.PORT || 3000;
+const corsOptions: CorsOptions = {
+  origin: (origin, callback) => {
+    if (!origin) {
+      return callback(null, true);
+    }
 
-app.get('/api/health', (req, res) => {
+    if (configuredOrigins.length > 0) {
+      if (configuredOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    }
+
+    if (process.env.NODE_ENV !== 'production' && LOCAL_DEV_ORIGIN_REGEX.test(origin)) {
+      return callback(null, true);
+    }
+
+    return callback(null, false);
+  },
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+};
+
+app.use(
+  helmet({
+    referrerPolicy: { policy: 'no-referrer' },
+    contentSecurityPolicy: false,
+  })
+);
+app.use(cors(corsOptions));
+app.use(express.json({ limit: '1mb' }));
+
+app.get('/api/health', (_req, res) => {
   res.json({
     status: 'ok',
     message: 'Backend do BioRehab Lab online!'
   });
 });
 
+app.use(routes);
 app.use(docsRouter);
 
 app.use((_req, res) => {
@@ -38,6 +71,10 @@ app.use((_req, res) => {
     HttpStatus.NOT_FOUND
   );
 });
+
+app.use(errorMiddleware);
+
+const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, () => {
   console.log(`🚀 Servidor rodando com sucesso em http://localhost:${PORT}`);

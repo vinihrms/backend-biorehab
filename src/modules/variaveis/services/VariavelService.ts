@@ -117,8 +117,9 @@ class VariavelService extends BaseService {
     variavelId: number,
     data: AtualizarVariavelInput
   ) {
-    await this.estudoExiste(estudoId);
+    const estudo = await this.estudoExiste(estudoId);
     await this.studyAuthorization.canManageStudy(userId, estudoId);
+    await this.validacaoStatus.ensureNotClosed(estudo);
 
     const variavelExiste = await this.variavelRepository.findById(variavelId);
     if (!variavelExiste || variavelExiste.estudoId !== estudoId) {
@@ -161,8 +162,9 @@ class VariavelService extends BaseService {
   }
 
   async reordenar(userId: number, estudoId: number, data: ReordenarVariaveisInput) {
-    await this.estudoExiste(estudoId);
+    const estudo = await this.estudoExiste(estudoId);
     await this.studyAuthorization.canManageStudy(userId, estudoId);
+    await this.validacaoStatus.ensureNotClosed(estudo);
 
     const variaveisEstudo = await this.variavelRepository.findAllByStudy(estudoId);
     const idsValidos = new Set(variaveisEstudo.map((v) => v.id));
@@ -182,8 +184,9 @@ class VariavelService extends BaseService {
   }
 
   async deletar(userId: number, variavelId: number, estudoId: number) {
-    await this.estudoExiste(estudoId);
+    const estudo = await this.estudoExiste(estudoId);
     await this.studyAuthorization.canManageStudy(userId, estudoId);
+    await this.validacaoStatus.ensureNotClosed(estudo);
 
     const variavelExiste = await this.variavelRepository.findById(variavelId);
     if (!variavelExiste || variavelExiste.estudoId !== estudoId) {
@@ -201,8 +204,9 @@ class VariavelService extends BaseService {
   }
 
   async restaurar(userId: number, estudoId: number, variavelId: number) {
-    await this.estudoExiste(estudoId);
+    const estudo = await this.estudoExiste(estudoId);
     await this.studyAuthorization.canManageStudy(userId, estudoId);
+    await this.validacaoStatus.ensureNotClosed(estudo);
 
     const variavel = await this.variavelRepository.findByIdIncludingDeleted(estudoId, variavelId);
     if (!variavel) {

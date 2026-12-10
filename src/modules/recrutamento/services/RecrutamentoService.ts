@@ -152,6 +152,8 @@ class RecrutamentoService extends BaseService {
     }
 
     const campos = (formulario.camposTriagem as unknown as CampoTriagem[]) ?? [];
+    const respostasSanitizadas: Record<string, string | number | boolean | string[] | null> = {};
+
     for (const campo of campos) {
       const resposta = data.respostasTriagem[campo.id];
       const vazia =
@@ -167,6 +169,105 @@ class RecrutamentoService extends BaseService {
           HttpStatus.BAD_REQUEST
         );
       }
+
+      if (vazia) {
+        respostasSanitizadas[campo.id] = null;
+        continue;
+      }
+
+      if (campo.tipo === 'text') {
+        if (typeof resposta === 'object') {
+          throw new AppError(
+            'INVALID_FIELD',
+            `Valor inválido no campo "${campo.label}".`,
+            HttpStatus.BAD_REQUEST
+          );
+        }
+        respostasSanitizadas[campo.id] = String(resposta).trim().slice(0, 2000);
+      } else if (campo.tipo === 'numeric') {
+        if (typeof resposta === 'object' || typeof resposta === 'boolean') {
+          throw new AppError(
+            'INVALID_FIELD',
+            `Valor numérico inválido no campo "${campo.label}".`,
+            HttpStatus.BAD_REQUEST
+          );
+        }
+        const n = Number(resposta);
+        if (!Number.isFinite(n)) {
+          throw new AppError(
+            'INVALID_FIELD',
+            `Valor numérico inválido no campo "${campo.label}".`,
+            HttpStatus.BAD_REQUEST
+          );
+        }
+        respostasSanitizadas[campo.id] = n;
+      } else if (campo.tipo === 'boolean') {
+        if (typeof resposta === 'boolean') {
+          respostasSanitizadas[campo.id] = resposta;
+        } else if (typeof resposta === 'string') {
+          const norm = resposta.trim().toLowerCase();
+          if (['true', '1', 'sim', 's'].includes(norm)) {
+            respostasSanitizadas[campo.id] = true;
+          } else if (['false', '0', 'nao', 'não', 'n'].includes(norm)) {
+            respostasSanitizadas[campo.id] = false;
+          } else {
+            throw new AppError(
+              'INVALID_FIELD',
+              `Valor booleano inválido no campo "${campo.label}".`,
+              HttpStatus.BAD_REQUEST
+            );
+          }
+        } else {
+          throw new AppError(
+            'INVALID_FIELD',
+            `Valor booleano inválido no campo "${campo.label}".`,
+            HttpStatus.BAD_REQUEST
+          );
+        }
+      } else if (campo.tipo === 'choice') {
+        if (typeof resposta === 'object') {
+          throw new AppError(
+            'INVALID_OPTION',
+            `Opção inválida no campo "${campo.label}".`,
+            HttpStatus.BAD_REQUEST
+          );
+        }
+        const texto = String(resposta).trim();
+        if (campo.opcoes && campo.opcoes.length > 0 && !campo.opcoes.includes(texto)) {
+          throw new AppError(
+            'INVALID_OPTION',
+            `Opção inválida no campo "${campo.label}".`,
+            HttpStatus.BAD_REQUEST
+          );
+        }
+        respostasSanitizadas[campo.id] = texto.slice(0, 200);
+      } else if (campo.tipo === 'multi_choice') {
+        const rawList = Array.isArray(resposta) ? resposta : [resposta];
+        if (rawList.some((item) => typeof item === 'object' && item !== null)) {
+          throw new AppError(
+            'INVALID_OPTION',
+            `Opção inválida no campo "${campo.label}".`,
+            HttpStatus.BAD_REQUEST
+          );
+        }
+        const opcoesSelecionadas = rawList
+          .map((item) => String(item).trim().slice(0, 200))
+          .filter(Boolean)
+          .slice(0, 50);
+
+        if (
+          campo.opcoes &&
+          campo.opcoes.length > 0 &&
+          opcoesSelecionadas.some((opt) => !campo.opcoes!.includes(opt))
+        ) {
+          throw new AppError(
+            'INVALID_OPTION',
+            `Opção inválida no campo "${campo.label}".`,
+            HttpStatus.BAD_REQUEST
+          );
+        }
+        respostasSanitizadas[campo.id] = opcoesSelecionadas;
+      }
     }
 
     const candidato = await prisma.candidatoEstudo.create({
@@ -178,7 +279,7 @@ class RecrutamentoService extends BaseService {
         email: data.email ?? null,
         sexo: data.sexo,
         nascimento: data.nascimento,
-        respostasTriagem: data.respostasTriagem as Prisma.InputJsonValue,
+        respostasTriagem: respostasSanitizadas as Prisma.InputJsonValue,
         status: StatusCandidato.PENDENTE,
       },
       select: {

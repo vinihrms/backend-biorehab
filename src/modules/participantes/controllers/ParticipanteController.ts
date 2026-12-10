@@ -24,7 +24,7 @@ class ParticipanteController {
   };
 
   listar = async (req: Request, res: Response): Promise<Response> => {
-    const participantes = await this.participanteService.listar();
+    const participantes = await this.participanteService.listar(req.usuarioLogado.id);
     return sendSuccess(
       res,
       {
@@ -38,7 +38,7 @@ class ParticipanteController {
   buscaPorId = async (req: Request, res: Response): Promise<Response> => {
     const participanteId = Number(req.params.participanteId)
 
-    const participante = await this.participanteService.getById(participanteId);
+    const participante = await this.participanteService.getById(participanteId, req.usuarioLogado.id);
     return sendSuccess(
       res,
       {
@@ -53,7 +53,7 @@ class ParticipanteController {
     const participanteId = Number(req.params.participanteId)
     const dadosValidados = atualizarParticipanteSchema.parse(req.body)
 
-    const participante = await this.participanteService.atualizar(participanteId, dadosValidados);
+    const participante = await this.participanteService.atualizar(participanteId, dadosValidados, req.usuarioLogado.id);
     return sendSuccess(
       res,
       {
@@ -66,7 +66,7 @@ class ParticipanteController {
 
   deletar = async (req: Request, res: Response): Promise<Response> => {
     const participanteId = Number(req.params.participanteId)
-    await this.participanteService.deletar(participanteId);
+    await this.participanteService.deletar(participanteId, req.usuarioLogado.id);
 
     return sendSuccess(
       res,
@@ -79,7 +79,7 @@ class ParticipanteController {
   }
 
   listarExcluidos = async (req: Request, res: Response): Promise<Response> => {
-    const participantes = await this.participanteService.buscarExcluidos();
+    const participantes = await this.participanteService.buscarExcluidos(req.usuarioLogado.id);
     return sendSuccess(
       res,
       {
@@ -93,7 +93,7 @@ class ParticipanteController {
   restaurar = async (req: Request, res: Response): Promise<Response> => {
     const participanteId = Number(req.params.participanteId)
 
-    const participante = await this.participanteService.restaurar(participanteId);
+    const participante = await this.participanteService.restaurar(participanteId, req.usuarioLogado.id);
     return sendSuccess(
       res,
       {

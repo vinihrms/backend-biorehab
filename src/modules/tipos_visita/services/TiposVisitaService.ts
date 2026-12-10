@@ -70,8 +70,9 @@ class TiposVisitaService extends BaseService {
     }
 
     async atualizar(userId: number, estudoId: number, data: atualizarTipoVisita, tipoVisitaId: number) {
-        await this.studyAuthorization.estudoExiste(estudoId);
+        const estudo = await this.studyAuthorization.estudoExiste(estudoId);
         await this.studyAuthorization.canManageStudy(userId, estudoId);
+        await this.validacaoStatus.ensureNotClosed(estudo);
         const tipoVisita = await this.tiposVisitaRepository.buscaPorId(estudoId, tipoVisitaId);
 
         if (!tipoVisita || tipoVisita.estudoId !== estudoId) {
@@ -99,8 +100,9 @@ class TiposVisitaService extends BaseService {
     }
 
     async apaga(userId: number, estudoId: number, tipoVisitaId: number) {
-        await this.studyAuthorization.estudoExiste(estudoId);
+        const estudo = await this.studyAuthorization.estudoExiste(estudoId);
         await this.studyAuthorization.canManageStudy(userId, estudoId);
+        await this.validacaoStatus.ensureNotClosed(estudo);
         const tipoVisita = await this.tiposVisitaRepository.buscaPorId(estudoId, tipoVisitaId);
 
         if (!tipoVisita || tipoVisita.estudoId !== estudoId) {
@@ -126,9 +128,10 @@ class TiposVisitaService extends BaseService {
     }
 
     async restaura(userId: number, estudoId: number, tipoVisitaId: number) {
-        await this.studyAuthorization.estudoExiste(estudoId);
+        const estudo = await this.studyAuthorization.estudoExiste(estudoId);
         await this.studyAuthorization.canManageStudy(userId, estudoId);
-        const tipoVisita = await this.tiposVisitaRepository.buscaPorIdComDeletado(tipoVisitaId);
+        await this.validacaoStatus.ensureNotClosed(estudo);
+        const tipoVisita = await this.tiposVisitaRepository.buscaPorIdComDeletado(estudoId, tipoVisitaId);
 
         if (!tipoVisita) {
             throw new AppError(
@@ -151,8 +154,9 @@ class TiposVisitaService extends BaseService {
     }
 
     async reordenar(userId: number, estudoId: number, data: ReordenarTiposVisitaInput) {
-        await this.studyAuthorization.estudoExiste(estudoId);
+        const estudo = await this.studyAuthorization.estudoExiste(estudoId);
         await this.studyAuthorization.canManageStudy(userId, estudoId);
+        await this.validacaoStatus.ensureNotClosed(estudo);
 
         const existentes = await this.tiposVisitaRepository.listaTodosPorEstudo(estudoId);
         const idsValidos = new Set(existentes.map((t) => t.id));

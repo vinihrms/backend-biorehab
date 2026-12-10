@@ -50,7 +50,17 @@ export default function errorMiddleware(
     );
   }
 
-  console.error('Unexpected error:', err);
+  const safeErrorLog = {
+    name: err instanceof Error ? err.name : 'UnknownError',
+    code:
+      typeof err === 'object' && err !== null && 'code' in err
+        ? (err as { code: unknown }).code
+        : undefined,
+    method: req.method,
+    path: req.originalUrl,
+    timestamp: new Date().toISOString(),
+  };
+  console.error('Unexpected error:', JSON.stringify(safeErrorLog));
   return sendError(
     res,
     {

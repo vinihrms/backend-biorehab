@@ -61,6 +61,9 @@ type LinhaNormalizada = {
 };
 
 const SESSION_TTL_MS = 30 * 60 * 1000;
+const MAX_SESSOES_MEMORIA = 25;
+const MAX_LINHAS_PLANILHA = 20000;
+const MAX_COLUNAS_PLANILHA = 300;
 const sessoesEmMemoria = new Map<string, SessaoImportacao>();
 
 function limparSessoesExpiradas() {
@@ -209,9 +212,24 @@ class ImportacaoService extends BaseService {
         bom: true,
         delimiter,
         relax_column_count: true,
+        to: MAX_LINHAS_PLANILHA + 1,
       }) as Record<string, unknown>[];
 
       const colunas = records.length > 0 ? Object.keys(records[0]!) : [];
+      if (colunas.length > MAX_COLUNAS_PLANILHA) {
+        throw new AppError(
+          'SPREADSHEET_TOO_WIDE',
+          `A planilha excede o limite máximo de ${MAX_COLUNAS_PLANILHA} colunas.`,
+          HttpStatus.BAD_REQUEST
+        );
+      }
+      if (records.length > MAX_LINHAS_PLANILHA) {
+        throw new AppError(
+          'SPREADSHEET_TOO_LARGE',
+          `A planilha excede o limite máximo de ${MAX_LINHAS_PLANILHA} linhas.`,
+          HttpStatus.BAD_REQUEST
+        );
+      }
       return [{ nome: 'CSV', colunas, linhas: records }];
     }
 
@@ -227,6 +245,7 @@ class ImportacaoService extends BaseService {
         const colunas: string[] = [];
 
         headerRow.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+          if (colunas.length >= MAX_COLUNAS_PLANILHA) return;
           const nomeCol = String(extrairValorCelulaExcel(cell.value) ?? '').trim();
           if (nomeCol) {
             colMap.set(colNumber, nomeCol);
@@ -235,6 +254,14 @@ class ImportacaoService extends BaseService {
         });
 
         if (colunas.length === 0) return;
+
+        if (sheet.rowCount - 1 > MAX_LINHAS_PLANILHA) {
+          throw new AppError(
+            'SPREADSHEET_TOO_LARGE',
+            `A aba "${sheet.name}" excede o limite máximo de ${MAX_LINHAS_PLANILHA} linhas.`,
+            HttpStatus.BAD_REQUEST
+          );
+        }
 
         const linhas: Record<string, unknown>[] = [];
         for (let r = 2; r <= sheet.rowCount; r++) {
@@ -315,6 +342,20 @@ class ImportacaoService extends BaseService {
       }
       return { coluna, destino: 'ignorar' };
     });
+
+    for (const [key, s] of sessoesEmMemoria.entries()) {
+      if (s.usuarioId === userId && s.estudoId === estudoId) {
+        sessoesEmMemoria.delete(key);
+      }
+    }
+
+    if (sessoesEmMemoria.size >= MAX_SESSOES_MEMORIA) {
+      throw new AppError(
+        'SERVER_BUSY',
+        'Muitas importações simultâneas em andamento. Aguarde alguns instantes.',
+        HttpStatus.TOO_MANY_REQUESTS
+      );
+    }
 
     const sessionId = crypto.randomBytes(16).toString('hex');
     sessoesEmMemoria.set(sessionId, {
@@ -1000,7 +1041,11 @@ class ImportacaoService extends BaseService {
           medicoesCriadas,
           linhasIgnoradas: sim.aba.linhas.length - sim.linhasNormalizadas.length,
           resumo: {
-            errosIgnorados: sim.erros.slice(0, 50),
+            errosIgnorados: sim.erros.slice(0, 50).map((e) => ({
+              linha: e.linha,
+              coluna: e.coluna,
+              mensagem: e.mensagem,
+            })),
           } as unknown as Prisma.InputJsonValue,
         },
       });

@@ -7,6 +7,9 @@ import UsuarioRepository, { UsuarioPublic } from '../../usuarios/repositories/Us
 import { CadastrarUsuarioInput } from '../schemas/register.schema';
 import { LoginInput } from '../schemas/login.schema';
 
+const DUMMY_BCRYPT_HASH =
+  '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
+
 type LoginResponse = {
   user: {
     id: number;
@@ -44,14 +47,10 @@ class AuthService extends BaseService {
   
   async login(data: LoginInput): Promise<LoginResponse> {
     const usuario = await this.usuarioRepository.findByEmail(data.email);
+    const hashAlvo = usuario?.password ?? DUMMY_BCRYPT_HASH;
+    const senhaValida = await bcrypt.compare(data.password, hashAlvo);
 
-    if (!usuario) {
-      throw new AppError('INVALID_CREDENTIALS', 'Email ou senha inválidas.', HttpStatus.UNAUTHORIZED);
-    }
-
-    const senhaValida = await bcrypt.compare(data.password, usuario.password);
-
-    if (!senhaValida) {
+    if (!usuario || usuario.deletedAt !== null || !senhaValida) {
       throw new AppError('INVALID_CREDENTIALS', 'Email ou senha inválidas.', HttpStatus.UNAUTHORIZED);
     }
 
@@ -65,7 +64,11 @@ class AuthService extends BaseService {
       throw new AppError('USER_INACTIVE', 'Sua conta está inativa. Entre em contato com o administrador.', HttpStatus.FORBIDDEN);
     }
 
-    const token = jwt.sign({ id: usuario.id, isAdmin: usuario.isAdmin }, secret, { expiresIn: '1d' });
+    const token = jwt.sign(
+      { id: usuario.id, isAdmin: usuario.isAdmin },
+      secret,
+      { algorithm: 'HS256', expiresIn: '1d' }
+    );
 
     return {
       user: {

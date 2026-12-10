@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { neutralizarFormulaPlanilha } from '../../../utils/spreadsheet-sanitize';
 import { ExportDataset } from '../Builders/ExportBuilder';
 
 class XlsxExporter {
@@ -13,7 +14,7 @@ class XlsxExporter {
 
     if (dataset.colunas.length > 0) {
       sheetDados.columns = dataset.colunas.map((col) => ({
-        header: col,
+        header: String(neutralizarFormulaPlanilha(col)),
         key: col,
         width: Math.min(40, Math.max(14, col.length + 4)),
       }));
@@ -24,7 +25,7 @@ class XlsxExporter {
       for (const linha of dataset.linhas) {
         const rowValues: Record<string, unknown> = {};
         for (const col of dataset.colunas) {
-          rowValues[col] = linha[col] ?? null;
+          rowValues[col] = neutralizarFormulaPlanilha(linha[col] ?? null);
         }
         const addedRow = sheetDados.addRow(rowValues);
         addedRow.eachCell((cell) => {
@@ -55,7 +56,13 @@ class XlsxExporter {
     ];
     sheetDic.getRow(1).font = { bold: true };
     for (const item of dataset.dicionario) {
-      sheetDic.addRow(item);
+      sheetDic.addRow({
+        ...item,
+        nome: neutralizarFormulaPlanilha(item.nome),
+        unidade: neutralizarFormulaPlanilha(item.unidade),
+        options: neutralizarFormulaPlanilha(item.options),
+        formula: neutralizarFormulaPlanilha(item.formula),
+      });
     }
 
     if (dataset.gruposVisiveis.length > 0) {
@@ -68,7 +75,10 @@ class XlsxExporter {
       ];
       sheetGrupos.getRow(1).font = { bold: true };
       for (const g of dataset.gruposVisiveis) {
-        sheetGrupos.addRow(g);
+        sheetGrupos.addRow({
+          nome: neutralizarFormulaPlanilha(g.nome),
+          descricaoMetodo: neutralizarFormulaPlanilha(g.descricaoMetodo),
+        });
       }
     }
 

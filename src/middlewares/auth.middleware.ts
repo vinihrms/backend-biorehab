@@ -49,7 +49,7 @@ export default async function autenticacaoMiddleware(
 
   try {
     const jwtSecret: string = secret;
-    const decoded = jwt.verify(token, jwtSecret);
+    const decoded = jwt.verify(token, jwtSecret, { algorithms: ['HS256'] });
 
     if (!decoded || typeof decoded === 'string') {
       throw new AppError('INVALID_TOKEN', 'Não foi possível autenticar a solicitação.', HttpStatus.UNAUTHORIZED);

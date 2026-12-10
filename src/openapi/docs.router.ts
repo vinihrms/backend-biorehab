@@ -5,21 +5,14 @@ import { buildOpenApiSpec } from './openapi.spec';
 
 const docsRouter = Router();
 
-function resolveServerUrl(req: Request): string | undefined {
-  const forwardedHost = req.get('x-forwarded-host');
-  const host = forwardedHost ?? req.get('host');
-  if (!host) {
-    return undefined;
-  }
+const docsEnabled =
+  process.env.NODE_ENV !== 'production'
+    ? process.env.ENABLE_API_DOCS !== 'false'
+    : process.env.ENABLE_API_DOCS === 'true';
 
-  const forwardedProto = req.get('x-forwarded-proto');
-  const protocol = forwardedProto ? forwardedProto.split(',')[0]?.trim() || req.protocol : req.protocol;
-  return `${protocol}://${host}`;
-}
-
-if (process.env.ENABLE_API_DOCS !== 'false') {
-  docsRouter.get('/api/docs.json', (req: Request, res: Response) => {
-    const spec = buildOpenApiSpec(process.env.API_PUBLIC_URL || resolveServerUrl(req));
+if (docsEnabled) {
+  docsRouter.get('/api/docs.json', (_req: Request, res: Response) => {
+    const spec = buildOpenApiSpec(process.env.API_PUBLIC_URL || undefined);
     return res.status(200).json(spec);
   });
 

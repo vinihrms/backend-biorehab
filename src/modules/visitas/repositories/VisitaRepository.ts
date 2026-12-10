@@ -11,7 +11,9 @@ class VisitaRepository extends BaseRepository {
             },
             include: {
                 tipoVisita: true,
-                medicoes: true,
+                medicoes: {
+                    where: { deletedAt: null }
+                },
                 participacaoEstudo: {
                     include: {
                         participante: true

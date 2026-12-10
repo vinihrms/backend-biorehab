@@ -85,9 +85,9 @@ class TiposVisitaRepository extends BaseRepository {
     });
   }
 
-  async buscaPorIdComDeletado(tipoVisitaId: number) {
-    return this.prisma.tipoVisita.findUnique({
-      where: { id: tipoVisitaId },
+  async buscaPorIdComDeletado(estudoId: number, tipoVisitaId: number) {
+    return this.prisma.tipoVisita.findFirst({
+      where: { id: tipoVisitaId, estudoId },
     });
   }
 

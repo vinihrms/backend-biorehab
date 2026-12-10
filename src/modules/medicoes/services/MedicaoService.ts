@@ -309,6 +309,7 @@ class MedicaoService extends BaseService {
       usuarioId,
       visita.participacaoEstudo.estudoId
     );
+    await this.validacaoStatus.canCollectData(visita.participacaoEstudo.estudo);
 
     const medicao = await this.medicaoRepository.buscaPorId(visitaId, medicaoId);
     if (!medicao) {
@@ -346,6 +347,7 @@ class MedicaoService extends BaseService {
       usuarioId,
       visita.participacaoEstudo.estudoId
     );
+    await this.validacaoStatus.canCollectData(visita.participacaoEstudo.estudo);
 
     const medicao = await this.medicaoRepository.buscaPorId(visitaId, medicaoId);
     if (!medicao) {
@@ -381,6 +383,7 @@ class MedicaoService extends BaseService {
       usuarioId,
       visita.participacaoEstudo.estudoId
     );
+    await this.validacaoStatus.canCollectData(visita.participacaoEstudo.estudo);
 
     const medicao = await this.medicaoRepository.buscaPorIdComDeletado(visitaId, medicaoId);
     if (!medicao) {

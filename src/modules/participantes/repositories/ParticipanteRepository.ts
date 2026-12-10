@@ -23,23 +23,122 @@ class ParticipanteRepository extends BaseRepository {
     return this.prisma.participante.findMany({ where: { deletedAt: null } });
   }
 
+  async findAllScoped(allowedStudyIds: number[], includeUnlinked: boolean): Promise<Participante[]> {
+    const scopeFilters: Prisma.ParticipanteWhereInput[] = [];
+    if (allowedStudyIds.length > 0) {
+      scopeFilters.push({
+        participacoes: {
+          some: {
+            estudoId: { in: allowedStudyIds },
+            deletedAt: null,
+          },
+        },
+      });
+    }
+    if (includeUnlinked) {
+      scopeFilters.push({
+        participacoes: {
+          none: {
+            deletedAt: null,
+          },
+        },
+      });
+    }
+
+    if (scopeFilters.length === 0) {
+      return [];
+    }
+
+    return this.prisma.participante.findMany({
+      where: {
+        deletedAt: null,
+        OR: scopeFilters,
+      },
+    });
+  }
+
   async findById(participanteId: number): Promise<Participante | null> {
     return this.prisma.participante.findFirst({
       where: { id: participanteId, deletedAt: null },
-      include:{
+      include: {
         participacoes: {
+          where: { deletedAt: null },
           include: {
             estudo: true,
             visitas: {
+              where: { deletedAt: null },
               include: {
-                medicoes: true
-              }
-            }
+                medicoes: { where: { deletedAt: null } },
+              },
+            },
           },
+        },
+      },
+    });
+  }
 
-        }
-      }
-    })
+  async findByIdScoped(
+    participanteId: number,
+    allowedStudyIds: number[],
+    includeUnlinked: boolean
+  ): Promise<Participante | null> {
+    const scopeFilters: Prisma.ParticipanteWhereInput[] = [];
+    if (allowedStudyIds.length > 0) {
+      scopeFilters.push({
+        participacoes: {
+          some: {
+            estudoId: { in: allowedStudyIds },
+            deletedAt: null,
+          },
+        },
+      });
+    }
+    if (includeUnlinked) {
+      scopeFilters.push({
+        participacoes: {
+          none: {
+            deletedAt: null,
+          },
+        },
+      });
+    }
+
+    if (scopeFilters.length === 0) {
+      return null;
+    }
+
+    return this.prisma.participante.findFirst({
+      where: {
+        id: participanteId,
+        deletedAt: null,
+        OR: scopeFilters,
+      },
+      include: {
+        participacoes: {
+          where: {
+            deletedAt: null,
+            estudoId: { in: allowedStudyIds },
+          },
+          include: {
+            estudo: true,
+            visitas: {
+              where: { deletedAt: null },
+              include: {
+                medicoes: { where: { deletedAt: null } },
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+
+  async getActiveStudyIds(participanteId: number): Promise<number[]> {
+    const participacoes = await this.prisma.participacaoEstudo.findMany({
+      where: { participanteId, deletedAt: null },
+      select: { estudoId: true },
+    });
+    return participacoes.map((p) => p.estudoId);
   }
 
   async update(participanteId: number, data: atualizarParticipanteSchema) {
@@ -79,6 +178,37 @@ class ParticipanteRepository extends BaseRepository {
 
   async findAllExcluidos(): Promise<Participante[]> {
     return this.prisma.participante.findMany({ where: { deletedAt: { not: null } } });
+  }
+
+  async findAllExcluidosScoped(allowedStudyIds: number[]): Promise<Participante[]> {
+    const scopeFilters: Prisma.ParticipanteWhereInput[] = [{ participacoes: { none: {} } }];
+    if (allowedStudyIds.length > 0) {
+      scopeFilters.push({
+        participacoes: {
+          some: { estudoId: { in: allowedStudyIds } },
+        },
+      });
+    }
+
+    return this.prisma.participante.findMany({
+      where: {
+        deletedAt: { not: null },
+        OR: scopeFilters,
+      },
+    });
+  }
+
+  async hasParticipationsOutsideStudies(
+    participanteId: number,
+    allowedStudyIds: number[]
+  ): Promise<boolean> {
+    const count = await this.prisma.participacaoEstudo.count({
+      where: {
+        participanteId,
+        ...(allowedStudyIds.length > 0 ? { estudoId: { notIn: allowedStudyIds } } : {}),
+      },
+    });
+    return count > 0;
   }
 
   async restaura(participanteId: number) {

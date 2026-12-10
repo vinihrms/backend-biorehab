@@ -46,6 +46,22 @@ class PermissaoEstudoRepository extends BaseRepository {
     });
   }
 
+  async findAllByUsuario(usuarioId: number) {
+    return this.prisma.permissaoEstudo.findMany({
+      where: {
+        usuarioId,
+        deletedAt: null,
+        estudo: {
+          deletedAt: null,
+        },
+      },
+      select: {
+        estudoId: true,
+        papel: true,
+      },
+    });
+  }
+
   async atualizar(
     estudoId: number,
     usuarioId: number,

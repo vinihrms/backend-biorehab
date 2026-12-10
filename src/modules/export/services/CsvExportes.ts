@@ -1,3 +1,4 @@
+import { neutralizarFormulaPlanilha } from '../../../utils/spreadsheet-sanitize';
 import { LinhaExportacao } from '../schemas/export.schema';
 
 class CsvExporter {
@@ -30,11 +31,12 @@ class CsvExporter {
   }
 
   private escapar(valor: unknown, separador: ';' | ','): string {
-    if (valor === null || valor === undefined) {
+    const valorSeguro = neutralizarFormulaPlanilha(valor);
+    if (valorSeguro === null || valorSeguro === undefined) {
       return '';
     }
 
-    const texto = valor instanceof Date ? this.formatarDataIso(valor) : String(valor);
+    const texto = valorSeguro instanceof Date ? this.formatarDataIso(valorSeguro) : String(valorSeguro);
 
     if (
       texto.includes(separador) ||
