@@ -15,6 +15,7 @@ import dashboardController from './modules/dashboard/controllers/DashboardContro
 import estudoController from './modules/estudos/controllers/EstudoController';
 import ExportController from './modules/export/controllers/ExportController';
 import ImportacaoController from './modules/importacao/controllers/ImportacaoController';
+import AuditController from './modules/auditoria/AuditController';
 import MedicaoController from './modules/medicoes/controllers/MedicaoController';
 import ParticipacaoEstudoController from './modules/participacao_estudo/controllers/ParticipacaoEstudoController';
 import ParticipanteController from './modules/participantes/controllers/ParticipanteController';
@@ -161,6 +162,17 @@ routes.post('/api/estudos', autenticacaoMiddleware, asyncHandler(estudoControlle
 routes.patch('/api/estudos/:estudoId', autenticacaoMiddleware, asyncHandler(estudoController.atualizar));
 routes.delete('/api/estudos/:estudoId', autenticacaoMiddleware, asyncHandler(estudoController.deletar));
 routes.patch('/api/estudos/:estudoId/restaurar', autenticacaoMiddleware, asyncHandler(estudoController.restaurar));
+
+// ============================================================================
+// AUDITORIA E INTEGRIDADE DO ESTUDO
+// ============================================================================
+
+routes.get('/api/estudos/:estudoId/auditoria', autenticacaoMiddleware, asyncHandler(AuditController.listar));
+routes.get(
+  '/api/estudos/:estudoId/auditoria/relatorio',
+  autenticacaoMiddleware,
+  asyncHandler(AuditController.relatorio)
+);
 
 // ============================================================================
 // PERMISSÕES DO ESTUDO

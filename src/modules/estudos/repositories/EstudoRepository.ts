@@ -23,6 +23,7 @@ class EstudoRepository extends BaseRepository {
       data: {
         nome: data.nome,
         sigla: data.sigla,
+        caae: data.caae ?? null,
         descricao: data.descricao ?? null,
         metaParticipantes: data.metaParticipantes ?? null,
         estudoCego: data.estudoCego ?? false,
@@ -106,6 +107,7 @@ class EstudoRepository extends BaseRepository {
 
     if (data.nome !== undefined) updateData.nome = data.nome;
     if (data.sigla !== undefined) updateData.sigla = data.sigla;
+    if (data.caae !== undefined) updateData.caae = data.caae;
     if (data.descricao !== undefined) updateData.descricao = data.descricao;
     if (data.metaParticipantes !== undefined) updateData.metaParticipantes = data.metaParticipantes;
     if (data.estudoCego !== undefined) updateData.estudoCego = data.estudoCego;

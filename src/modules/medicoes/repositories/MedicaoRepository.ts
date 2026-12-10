@@ -15,8 +15,10 @@ class MedicaoRepository extends BaseRepository {
                     include: {
                         tipoVisita: true,
                         participacaoEstudo: {
-                            include: {
-                                participante: true
+                            select: {
+                                id: true,
+                                codigo: true,
+                                estudoId: true
                             }
                         }
                     }
@@ -42,8 +44,10 @@ class MedicaoRepository extends BaseRepository {
                     include: {
                         tipoVisita: true,
                         participacaoEstudo: {
-                            include: {
-                                participante: true
+                            select: {
+                                id: true,
+                                codigo: true,
+                                estudoId: true
                             }
                         }
                     }
@@ -72,7 +76,8 @@ class MedicaoRepository extends BaseRepository {
                 variavelId: data.variavelId,
                 valorNum: data.valorNum ?? null,
                 valorText: data.valorText ?? null,
-                createdBy: usuario.nome
+                createdBy: usuario.nome,
+                createdById: usuarioId,
             }
         });
     }

@@ -1,4 +1,5 @@
 import type { OpenApiPaths, OpenApiSchema } from './openapi.helper';
+import { auditoriaPaths } from './paths/auditoria.paths';
 import { authAndPublicPaths } from './paths/auth-public.paths';
 import { cegamentoAndRecrutamentoPaths } from './paths/cegamento-recrutamento.paths';
 import { coletaDadosPaths } from './paths/coleta-dados.paths';
@@ -50,6 +51,7 @@ const allPaths: OpenApiPaths = {
   ...variaveisAndTiposVisitaPaths,
   ...cegamentoAndRecrutamentoPaths,
   ...coletaDadosPaths,
+  ...auditoriaPaths,
 };
 
 export function buildOpenApiSpec(serverUrl?: string): Record<string, unknown> {
@@ -87,6 +89,10 @@ export function buildOpenApiSpec(serverUrl?: string): Record<string, unknown> {
       { name: 'Medições', description: 'Coleta de valores e cálculo automático de variáveis derivadas' },
       { name: 'Importação Assistida', description: 'Upload, validação, mapeamento e histórico de planilhas' },
       { name: 'Exportação', description: 'Exportação de dados em CSV ou XLSX (layout long ou wide)' },
+      {
+        name: 'Auditoria e Integridade',
+        description: 'Trilha de auditoria tamper-evident (hash chain SHA-256) e dossiê LGPD/CEP',
+      },
     ],
     components: {
       securitySchemes: {

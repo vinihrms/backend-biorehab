@@ -6,6 +6,7 @@ export const exportarEstudoSchema = z.object({
   separadorCsv: z.enum([';', ',']).optional().default(';'),
   formatoMultiEscolha: z.enum(['concatenado', 'binario']).optional().default('concatenado'),
   incluirParticipantes: z.boolean(),
+  incluirDataNascimento: z.boolean().optional().default(false),
   incluirGrupo: z.boolean().optional().default(true),
   incluirVisitas: z.array(z.number()),
   incluirVariaveis: z.array(z.number()),

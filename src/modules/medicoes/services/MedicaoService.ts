@@ -15,6 +15,7 @@ import VisitaRepository from '../../visitas/repositories/VisitaRepository';
 import MedicaoRepository from '../repositories/MedicaoRepository';
 import { AtualizarMedicaoInput, CriarMedicaoInput } from '../schemas/medicao.schema';
 import FormulaEvaluationService from './FormulaEvaluationService';
+import auditService from '../../auditoria/AuditService';
 
 class MedicaoService extends BaseService {
   private studyAuthorization = new StudyAuthorization();
@@ -320,6 +321,15 @@ class MedicaoService extends BaseService {
     const atualizada = await this.medicaoRepository.atualizar(medicaoId, normalizado);
     const calculadas = await FormulaEvaluationService.recalcularVisita(visitaId);
 
+    await auditService.registrar({
+      estudoId: visita.participacaoEstudo.estudoId,
+      usuarioId,
+      acao: 'CLINICAL_MEASUREMENT_UPDATED',
+      entidade: 'Medicao',
+      entidadeId: medicaoId,
+      metadados: { visitaId, variavelId: medicao.variavelId },
+    });
+
     return {
       ...atualizada,
       valorOpcoes:
@@ -363,6 +373,14 @@ class MedicaoService extends BaseService {
 
     const deletada = await this.medicaoRepository.apagar(medicaoId);
     await FormulaEvaluationService.recalcularVisita(visitaId);
+    await auditService.registrar({
+      estudoId: visita.participacaoEstudo.estudoId,
+      usuarioId,
+      acao: 'CLINICAL_MEASUREMENT_DELETED',
+      entidade: 'Medicao',
+      entidadeId: medicaoId,
+      metadados: { visitaId, variavelId: medicao.variavelId },
+    });
     return deletada;
   }
 
@@ -395,6 +413,14 @@ class MedicaoService extends BaseService {
 
     const restaurada = await this.medicaoRepository.restaurar(medicaoId);
     await FormulaEvaluationService.recalcularVisita(visitaId);
+    await auditService.registrar({
+      estudoId: visita.participacaoEstudo.estudoId,
+      usuarioId,
+      acao: 'CLINICAL_MEASUREMENT_RESTORED',
+      entidade: 'Medicao',
+      entidadeId: medicaoId,
+      metadados: { visitaId, variavelId: medicao.variavelId },
+    });
     return restaurada;
   }
 }

@@ -10,6 +10,7 @@ import { userInfo } from 'node:os';
 import ParticipanteRepository from '../../participantes/repositories/ParticipanteRepository';
 import VisitaRepository from '../../visitas/repositories/VisitaRepository';
 import StudyStatusValidation from '../../../validation/StudyStatusValidation';
+import { sanitizeParticipantByRole } from '../../../utils/participant-privacy';
 class ParticipacaoEstudoService extends BaseService {
     private participacaoEstudoRepository = new ParticipacaoEstudoRepository();
     private estudoRepository = new EstudoRepository();
@@ -50,20 +51,25 @@ class ParticipacaoEstudoService extends BaseService {
 
     async listar(usuarioId: number, estudoId: number) {
         await this.estudoExiste(estudoId);
-        await this.studyAuthorization.canView(usuarioId, estudoId);
+        const access = await this.studyAuthorization.canView(usuarioId, estudoId);
 
         const participantes = await this.participacaoEstudoRepository.listaPorEstudo(estudoId);
 
-        return participantes;
+        return participantes.map((p) => ({
+            ...p,
+            participante: p.participante
+                ? sanitizeParticipantByRole(p.participante, access.papel, access.usuario.isAdmin)
+                : null,
+        }));
     }
 
 
     async listarPorEstudoEParticipanteId(usuarioId: number, estudoId: number, participanteId: number) {
         await this.estudoExiste(estudoId);
-        await this.studyAuthorization.canView(usuarioId, estudoId);
-        const participante = await this.participanteRepository.findById(participanteId);
+        const access = await this.studyAuthorization.canView(usuarioId, estudoId);
+        const participanteExiste = await this.participanteRepository.existsById(participanteId);
 
-        if (!participante) {
+        if (!participanteExiste) {
             throw new AppError(
                 'PARTICIPANTE_NOT_FOUND',
                 'Participante não existe ou não está vinculado a este estudo.',
@@ -85,7 +91,12 @@ class ParticipacaoEstudoService extends BaseService {
             );
         }
 
-        return participacao;
+        return {
+            ...participacao,
+            participante: participacao.participante
+                ? sanitizeParticipantByRole(participacao.participante, access.papel, access.usuario.isAdmin)
+                : null,
+        };
     }
 
     async vincularAoEstudo(usuarioId: number, estudoId: number, dadosValidados: CriarParticipacaoInput) {
@@ -155,16 +166,22 @@ class ParticipacaoEstudoService extends BaseService {
 
     async listarExcluidos(usuarioId: number, estudoId: number) {
         await this.estudoExiste(estudoId);
-        await this.studyAuthorization.canView(usuarioId, estudoId);
+        const access = await this.studyAuthorization.canView(usuarioId, estudoId);
 
         const participantes = await this.participacaoEstudoRepository.listarExcluidos(estudoId);
 
-        return participantes;
+        return participantes.map((p) => ({
+            ...p,
+            participante: p.participante
+                ? sanitizeParticipantByRole(p.participante, access.papel, access.usuario.isAdmin)
+                : null,
+        }));
     }
 
     async restaurar(userId: number, estudoId: number, participanteId: number) {
-        await this.studyAuthorization.estudoExiste(estudoId);
+        const estudo = await this.studyAuthorization.estudoExiste(estudoId);
         await this.studyAuthorization.canLinkParticipant(userId, estudoId);
+        await this.validacaoStatus.canCollectData(estudo);
         const participacao = await this.participacaoEstudoRepository.buscarPorIdCom(estudoId, participanteId);
 
         if (!participacao) {

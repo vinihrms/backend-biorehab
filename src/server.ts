@@ -10,72 +10,110 @@ import { sendError } from './utils/response';
 
 dotenv.config();
 
-const app = express();
-
-const configuredOrigins = (process.env.CORS_ORIGINS ?? '')
-  .split(',')
-  .map((o) => o.trim())
-  .filter(Boolean);
-
 const LOCAL_DEV_ORIGIN_REGEX = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
-const corsOptions: CorsOptions = {
-  origin: (origin, callback) => {
-    if (!origin) {
-      return callback(null, true);
-    }
+export function resolveTrustProxy(raw: string | undefined): number | boolean {
+  if (!raw || raw.trim() === '') {
+    return process.env.NODE_ENV === 'production' ? 1 : false;
+  }
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === 'false' || normalized === '0') {
+    return false;
+  }
+  if (normalized === 'true') {
+    return 1;
+  }
+  const parsed = Number(normalized);
+  if (Number.isInteger(parsed) && parsed >= 0) {
+    return parsed;
+  }
+  return 1;
+}
 
-    if (configuredOrigins.length > 0) {
-      if (configuredOrigins.includes(origin)) {
+export function createApp() {
+  const app = express();
+
+  app.set('trust proxy', resolveTrustProxy(process.env.TRUST_PROXY));
+
+  const rawOrigins = process.env.CORS_ORIGINS ?? process.env.FRONTEND_URL ?? '';
+  const configuredOrigins = rawOrigins
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+
+  if (process.env.NODE_ENV === 'production' && configuredOrigins.length === 0 && !process.env.VITEST) {
+    console.warn(
+      '[server] CORS_ORIGINS não configurado em produção; requisições cross-origin de browsers serão bloqueadas.'
+    );
+  }
+
+  const corsOptions: CorsOptions = {
+    origin: (origin, callback) => {
+      if (!origin) {
         return callback(null, true);
       }
+
+      if (configuredOrigins.length > 0) {
+        if (configuredOrigins.includes(origin)) {
+          return callback(null, true);
+        }
+        return callback(null, false);
+      }
+
+      if (process.env.NODE_ENV !== 'production' && LOCAL_DEV_ORIGIN_REGEX.test(origin)) {
+        return callback(null, true);
+      }
+
       return callback(null, false);
-    }
-
-    if (process.env.NODE_ENV !== 'production' && LOCAL_DEV_ORIGIN_REGEX.test(origin)) {
-      return callback(null, true);
-    }
-
-    return callback(null, false);
-  },
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
-};
-
-app.use(
-  helmet({
-    referrerPolicy: { policy: 'no-referrer' },
-    contentSecurityPolicy: false,
-  })
-);
-app.use(cors(corsOptions));
-app.use(express.json({ limit: '1mb' }));
-
-app.get('/api/health', (_req, res) => {
-  res.json({
-    status: 'ok',
-    message: 'Backend do BioRehab Lab online!'
-  });
-});
-
-app.use(routes);
-app.use(docsRouter);
-
-app.use((_req, res) => {
-  return sendError(
-    res,
-    {
-      code: 'RESOURCE_NOT_FOUND',
-      message: 'Recurso não encontrado.'
     },
-    HttpStatus.NOT_FOUND
-  );
-});
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+    exposedHeaders: ['Content-Disposition', 'X-Export-SHA256'],
+  };
 
-app.use(errorMiddleware);
+  app.use(
+    helmet({
+      referrerPolicy: { policy: 'no-referrer' },
+      contentSecurityPolicy: false,
+    })
+  );
+  app.use(cors(corsOptions));
+  app.use(express.json({ limit: '1mb' }));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({
+      status: 'ok',
+      message: 'Backend do BioRehab Lab online!',
+    });
+  });
+
+  app.use(routes);
+  app.use(docsRouter);
+
+  app.use((_req, res) => {
+    return sendError(
+      res,
+      {
+        code: 'RESOURCE_NOT_FOUND',
+        message: 'Recurso não encontrado.',
+      },
+      HttpStatus.NOT_FOUND
+    );
+  });
+
+  app.use(errorMiddleware);
+
+  return app;
+}
+
+const app = createApp();
 
 const PORT = process.env.PORT || 3000;
 
-app.listen(PORT, () => {
-  console.log(`🚀 Servidor rodando com sucesso em http://localhost:${PORT}`);
-});
+if (!process.env.VITEST) {
+  app.listen(PORT, () => {
+    console.log(`🚀 Servidor rodando com sucesso em http://localhost:${PORT}`);
+  });
+}
+
+export default app;

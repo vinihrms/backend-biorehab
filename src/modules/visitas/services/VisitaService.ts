@@ -9,6 +9,7 @@ import ParticipacaoEstudoRepository from '../../participacao_estudo/repositories
 import TiposVisitaRepository from '../../tipos_visita/repositories/TiposVisitaRepository';
 import VisitaRepository from '../repositories/VisitaRepository';
 import { AtualizarVisitaInput, CriarVisitaInput } from '../schemas/visita.schema';
+import auditService from '../../auditoria/AuditService';
 class VisitaService extends BaseService {
     private studyAuthorization = new StudyAuthorization();
     private participacaoRepository = new ParticipacaoEstudoRepository();
@@ -117,7 +118,16 @@ class VisitaService extends BaseService {
             throw new AppError('VISITA_NOT_FOUND', 'Visita não encontrada.', HttpStatus.NOT_FOUND);
         }
 
-        return this.visitaRepository.atualizar(visitaId, data);
+        const atualizada = await this.visitaRepository.atualizar(visitaId, data);
+        await auditService.registrar({
+            estudoId: participacao.estudoId,
+            usuarioId,
+            acao: 'CLINICAL_VISIT_UPDATED',
+            entidade: 'Visita',
+            entidadeId: visitaId,
+            metadados: { participacaoId, participacaoCodigo: participacao.codigo },
+        });
+        return atualizada;
     }
 
     async deletar(usuarioId: number, participacaoId: number, visitaId: number) {
@@ -134,7 +144,16 @@ class VisitaService extends BaseService {
             throw new AppError('VISITA_NOT_FOUND', 'Visita não encontrada.', HttpStatus.NOT_FOUND);
         }
 
-        return this.visitaRepository.apagar(visitaId);
+        const deletada = await this.visitaRepository.apagar(visitaId);
+        await auditService.registrar({
+            estudoId: participacao.estudoId,
+            usuarioId,
+            acao: 'CLINICAL_VISIT_DELETED',
+            entidade: 'Visita',
+            entidadeId: visitaId,
+            metadados: { participacaoId, participacaoCodigo: participacao.codigo },
+        });
+        return deletada;
     }
 
     async restaurar(usuarioId: number, participacaoId: number, visitaId: number) {
@@ -154,7 +173,16 @@ class VisitaService extends BaseService {
             throw new AppError('VISITA_ALREADY_ACTIVE', 'Visita já está ativa.', HttpStatus.CONFLICT);
         }
 
-        return this.visitaRepository.restaurar(visitaId);
+        const restaurada = await this.visitaRepository.restaurar(visitaId);
+        await auditService.registrar({
+            estudoId: participacao.estudoId,
+            usuarioId,
+            acao: 'CLINICAL_VISIT_RESTORED',
+            entidade: 'Visita',
+            entidadeId: visitaId,
+            metadados: { participacaoId, participacaoCodigo: participacao.codigo },
+        });
+        return restaurada;
     }
 
 }

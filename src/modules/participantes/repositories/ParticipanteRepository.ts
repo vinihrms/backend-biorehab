@@ -4,8 +4,12 @@ import { atualizarParticipanteSchema, CriarParticipanteInput, criarParticipanteS
 
 class ParticipanteRepository extends BaseRepository {
 
-  async findByName(nome: string): Promise<Participante | null> {
-    return this.prisma.participante.findFirst({ where: { nome: nome, deletedAt: null } });
+  async existsById(participanteId: number): Promise<boolean> {
+    const found = await this.prisma.participante.findFirst({
+      where: { id: participanteId, deletedAt: null },
+      select: { id: true },
+    });
+    return Boolean(found);
   }
 
   async create(data: CriarParticipanteInput) {

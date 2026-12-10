@@ -2,17 +2,19 @@ node_modules
 # Keep environment variables out of version control
 .env
 .env*
+!.env.example
 .env.local
 *.yaml
 *.sql
+!prisma/migrations/**/*.sql
 *.dump
 *.bak
+dist/
 
 # Agentic
 AGENTS.md
 FRONTEND_CONTEXT.md
 USER_DELETION_REVIEW.md
-adequações.md
 
 /src/generated/prisma
 

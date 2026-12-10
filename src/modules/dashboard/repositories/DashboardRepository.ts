@@ -13,6 +13,8 @@ export type AccessibleStudyRow = {
 
 type DashboardAggregateParams = {
   isAdmin: boolean;
+  canWriteParticipants: boolean;
+  writableStudyIds: number[];
   studyIds: number[];
   linkableStudyIds: number[];
   planningManagedStudyIds: number[];
@@ -70,8 +72,23 @@ class DashboardRepository extends BaseRepository {
    * respeitando escopo do usuário, regras de cegamento e soft-delete.
    */
   async getDashboardMetrics(params: DashboardAggregateParams) {
-    const { isAdmin, studyIds, linkableStudyIds, planningManagedStudyIds, sevenDaysAgo } = params;
+    const {
+      isAdmin,
+      canWriteParticipants,
+      writableStudyIds,
+      studyIds,
+      linkableStudyIds,
+      planningManagedStudyIds,
+      sevenDaysAgo,
+    } = params;
     const hasStudies = studyIds.length > 0;
+
+    const participanteScopeFilters = [
+      ...(writableStudyIds.length > 0
+        ? [{ participacoes: { some: { estudoId: { in: writableStudyIds }, deletedAt: null } } }]
+        : []),
+      ...(canWriteParticipants ? [{ participacoes: { none: { deletedAt: null } } }] : []),
+    ];
 
     const [
       participantesBaseTotal,
@@ -83,9 +100,18 @@ class DashboardRepository extends BaseRepository {
       tiposVisitaAgrupados,
       ultimasVisitasRaw,
     ] = await Promise.all([
-      this.prisma.participante.count({
-        where: { deletedAt: null },
-      }),
+      isAdmin
+        ? this.prisma.participante.count({
+            where: { deletedAt: null },
+          })
+        : participanteScopeFilters.length > 0
+          ? this.prisma.participante.count({
+              where: {
+                deletedAt: null,
+                OR: participanteScopeFilters,
+              },
+            })
+          : Promise.resolve(0),
       hasStudies
         ? this.prisma.visita.count({
             where: {

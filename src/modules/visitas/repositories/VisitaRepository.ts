@@ -15,8 +15,10 @@ class VisitaRepository extends BaseRepository {
                     where: { deletedAt: null }
                 },
                 participacaoEstudo: {
-                    include: {
-                        participante: true
+                    select: {
+                        id: true,
+                        codigo: true,
+                        estudoId: true
                     }
                 }
             },
@@ -33,9 +35,12 @@ class VisitaRepository extends BaseRepository {
             },
             include: {
                 participacaoEstudo: {
-                    include: {
-                        estudo: true,
-                        participante: true
+                    select: {
+                        id: true,
+                        codigo: true,
+                        estudoId: true,
+                        deletedAt: true,
+                        estudo: true
                     }
                 }
             },
@@ -90,7 +95,8 @@ class VisitaRepository extends BaseRepository {
                 tipoVisitaId: data.tipoVisitaId,
                 data: data.data,
                 notes: data.notes ?? null,
-                createdBy: usuario.nome
+                createdBy: usuario.nome,
+                createdById: usuarioId,
             }
         });
     }

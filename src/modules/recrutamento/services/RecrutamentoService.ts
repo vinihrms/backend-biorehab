@@ -6,6 +6,7 @@ import { AppError } from '../../../errors/app-error';
 import { BaseService } from '../../../services/base.service';
 import { HttpStatus } from '../../../utils/http-status';
 import StudyStatusValidation from '../../../validation/StudyStatusValidation';
+import auditService from '../../auditoria/AuditService';
 import {
   AtualizarCandidatoInput,
   CampoTriagem,
@@ -314,8 +315,9 @@ class RecrutamentoService extends BaseService {
     candidatoId: number,
     data: AtualizarCandidatoInput
   ) {
-    await this.studyAuthorization.estudoExiste(estudoId);
+    const estudo = await this.studyAuthorization.estudoExiste(estudoId);
     await this.studyAuthorization.canLinkParticipant(userId, estudoId);
+    await StudyStatusValidation.ensureNotClosed(estudo);
 
     const candidato = await prisma.candidatoEstudo.findFirst({
       where: { id: candidatoId, estudoId },
@@ -392,6 +394,20 @@ class RecrutamentoService extends BaseService {
           status: StatusCandidato.APROVADO,
           participanteId: participante.id,
         },
+      });
+
+      await auditService.registrar({
+        estudoId,
+        usuarioId: userId,
+        acao: 'CANDIDATE_CONVERTED',
+        entidade: 'CandidatoEstudo',
+        entidadeId: candidatoId,
+        metadados: {
+          candidatoId,
+          participacaoId: participacao.id,
+          participacaoCodigo: participacao.codigo,
+        },
+        client: tx,
       });
 
       return { candidato: candidatoAtualizado, participacao };

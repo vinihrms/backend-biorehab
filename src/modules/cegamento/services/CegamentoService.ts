@@ -5,6 +5,8 @@ import { AppError } from '../../../errors/app-error';
 import { BaseService } from '../../../services/base.service';
 import { HttpStatus } from '../../../utils/http-status';
 import StudyStatusValidation from '../../../validation/StudyStatusValidation';
+import auditService from '../../auditoria/AuditService';
+import { sanitizeParticipantByRole } from '../../../utils/participant-privacy';
 import {
   AlocarEmLoteInput,
   AlocarParticipanteInput,
@@ -150,11 +152,25 @@ class CegamentoService extends BaseService {
       },
     });
 
+    const alocacoesSanitizadas = alocacoes.map((aloc) => ({
+      ...aloc,
+      participacaoEstudo: {
+        ...aloc.participacaoEstudo,
+        participante: aloc.participacaoEstudo.participante
+          ? sanitizeParticipantByRole(
+              aloc.participacaoEstudo.participante,
+              visibility.access.papel,
+              visibility.access.usuario.isAdmin
+            )
+          : null,
+      },
+    }));
+
     return {
       estudoCego: estudo.estudoCego,
       cegamentoQuebradoEm: estudo.cegamentoQuebradoEm,
       visibilidade: visibility.canViewAll ? 'COMPLETA' : 'PARCIAL_EMERGENCIAL',
-      alocacoes,
+      alocacoes: alocacoesSanitizadas,
     };
   }
 
@@ -299,6 +315,15 @@ class CegamentoService extends BaseService {
       },
     });
 
+    await auditService.registrar({
+      estudoId,
+      usuarioId: userId,
+      acao: 'BLINDING_FULL_REVEAL',
+      entidade: 'Estudo',
+      entidadeId: estudoId,
+      metadados: { totalGrupos: grupos.length },
+    });
+
     return {
       estudo: estudoAtualizado,
       grupos,
@@ -355,7 +380,7 @@ class CegamentoService extends BaseService {
       );
     }
 
-    return prisma.alocacaoGrupo.update({
+    const alocacaoAtualizada = await prisma.alocacaoGrupo.update({
       where: { id: participacao.alocacao.id },
       data: {
         quebradoEm: new Date(),
@@ -372,6 +397,34 @@ class CegamentoService extends BaseService {
         },
       },
     });
+
+    await auditService.registrar({
+      estudoId,
+      usuarioId: userId,
+      usuarioPapel: access.usuario.isAdmin ? 'admin' : (access.papel ?? null),
+      acao: 'BLINDING_EMERGENCY_BREAK',
+      entidade: 'AlocacaoGrupo',
+      entidadeId: participacao.alocacao.id,
+      metadados: {
+        participacaoId,
+        participacaoCodigo: participacao.codigo,
+        motivoQuebra: data.motivo,
+      },
+    });
+
+    return {
+      ...alocacaoAtualizada,
+      participacaoEstudo: {
+        ...alocacaoAtualizada.participacaoEstudo,
+        participante: alocacaoAtualizada.participacaoEstudo.participante
+          ? sanitizeParticipantByRole(
+              alocacaoAtualizada.participacaoEstudo.participante,
+              access.papel,
+              access.usuario.isAdmin
+            )
+          : null,
+      },
+    };
   }
 
   // ==================== REGISTROS DE INTERVENÇÃO ====================
@@ -432,6 +485,7 @@ class CegamentoService extends BaseService {
         grupoEstudoId: participacao.alocacao.grupoEstudoId,
         data: data.data,
         realizadoPor: access.usuario.nome,
+        createdById: userId,
         notas: data.notas ?? null,
       },
       include: { grupoEstudo: true },
@@ -464,7 +518,7 @@ class CegamentoService extends BaseService {
       throw new AppError('INTERVENCAO_NOT_FOUND', 'Registro de intervenção não encontrado.', HttpStatus.NOT_FOUND);
     }
 
-    return prisma.registroIntervencao.update({
+    const atualizada = await prisma.registroIntervencao.update({
       where: { id: intervencaoId },
       data: {
         ...(data.data !== undefined ? { data: data.data } : {}),
@@ -472,6 +526,17 @@ class CegamentoService extends BaseService {
       },
       include: { grupoEstudo: true },
     });
+
+    await auditService.registrar({
+      estudoId: participacao.estudoId,
+      usuarioId: userId,
+      acao: 'INTERVENTION_UPDATED',
+      entidade: 'RegistroIntervencao',
+      entidadeId: intervencaoId,
+      metadados: { participacaoId, participacaoCodigo: participacao.codigo },
+    });
+
+    return atualizada;
   }
 
   async deletarIntervencao(userId: number, participacaoId: number, intervencaoId: number) {
@@ -498,6 +563,15 @@ class CegamentoService extends BaseService {
     await prisma.registroIntervencao.update({
       where: { id: intervencaoId },
       data: { deletedAt: new Date() },
+    });
+
+    await auditService.registrar({
+      estudoId: participacao.estudoId,
+      usuarioId: userId,
+      acao: 'INTERVENTION_DELETED',
+      entidade: 'RegistroIntervencao',
+      entidadeId: intervencaoId,
+      metadados: { participacaoId, participacaoCodigo: participacao.codigo },
     });
   }
 }

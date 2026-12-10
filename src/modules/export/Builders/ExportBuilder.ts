@@ -150,12 +150,19 @@ class ExportBuilder {
     const colunas: string[] = [];
 
     if (opcoes.incluirParticipantes) {
-      colunas.push('codigo', 'sexo', 'nascimento');
+      colunas.push('codigo', 'sexo', 'idade_anos');
+      if (opcoes.incluirDataNascimento) {
+        colunas.push('nascimento');
+      }
     }
 
     if (temQualquerGrupoVisivel) {
       colunas.push('grupo');
     }
+
+    const ordemTipoVisita = new Map<number, number>(
+      estudo.tipoVisitas.map((tv: any, idx: number) => [tv.id, idx])
+    );
 
     const linhas: LinhaExportacao[] = [];
 
@@ -175,12 +182,31 @@ class ExportBuilder {
           visitasPorTipo.set(visita.tipoVisitaId, visita);
         }
 
+        const visitasOrdenadas = [...participacao.visitas].sort((a: any, b: any) => {
+          const oa = ordemTipoVisita.get(a.tipoVisitaId) ?? 9999;
+          const ob = ordemTipoVisita.get(b.tipoVisitaId) ?? 9999;
+          if (oa !== ob) return oa - ob;
+          return new Date(a.data).getTime() - new Date(b.data).getTime();
+        });
+        const primeiraVisita = visitasOrdenadas[0] ?? null;
+
         const linha: LinhaExportacao = {};
 
         if (opcoes.incluirParticipantes) {
           linha.codigo = participacao.codigo;
-          linha.sexo = participacao.participante.sexo;
-          linha.nascimento = participacao.participante.nascimento;
+          linha.sexo = participacao.participante?.sexo ?? null;
+          linha.idade_anos =
+            primeiraVisita && participacao.participante?.nascimento
+              ? Number(
+                  FormulaEvaluationService.calcularIdadeAnos(
+                    new Date(participacao.participante.nascimento),
+                    new Date(primeiraVisita.data)
+                  ).toFixed(2)
+                )
+              : null;
+          if (opcoes.incluirDataNascimento) {
+            linha.nascimento = participacao.participante?.nascimento ?? null;
+          }
         }
 
         if (temQualquerGrupoVisivel) {
@@ -229,10 +255,6 @@ class ExportBuilder {
         }
       }
 
-      const ordemTipoVisita = new Map<number, number>(
-        estudo.tipoVisitas.map((tv: any, idx: number) => [tv.id, idx])
-      );
-
       for (const participacao of estudo.participacoes) {
         const visitasOrdenadas = [...participacao.visitas].sort((a: any, b: any) => {
           const oa = ordemTipoVisita.get(a.tipoVisitaId) ?? 9999;
@@ -265,8 +287,18 @@ class ExportBuilder {
 
           if (opcoes.incluirParticipantes) {
             linha.codigo = participacao.codigo;
-            linha.sexo = participacao.participante.sexo;
-            linha.nascimento = participacao.participante.nascimento;
+            linha.sexo = participacao.participante?.sexo ?? null;
+            linha.idade_anos = participacao.participante?.nascimento
+              ? Number(
+                  FormulaEvaluationService.calcularIdadeAnos(
+                    new Date(participacao.participante.nascimento),
+                    new Date(visita.data)
+                  ).toFixed(2)
+                )
+              : null;
+            if (opcoes.incluirDataNascimento) {
+              linha.nascimento = participacao.participante?.nascimento ?? null;
+            }
           }
 
           if (temQualquerGrupoVisivel) {

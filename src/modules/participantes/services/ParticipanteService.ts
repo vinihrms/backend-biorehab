@@ -7,6 +7,7 @@ import { HttpStatus } from '../../../utils/http-status';
 import ParticipacaoEstudoRepository from '../../participacao_estudo/repositories/ParticipacaoEstudoRepository';
 import PermissaoEstudoRepository from '../../permissao_estudos/repositories/PermissaoEstudoRepository';
 import UsuarioRepository from '../../usuarios/repositories/UsuarioRepository';
+import auditService from '../../auditoria/AuditService';
 
 const WRITE_PARTICIPANT_ROLES = new Set<Papel>([
   Papel.owner,
@@ -75,7 +76,16 @@ class ParticipanteService extends BaseService {
       );
     }
 
-    return this.participanteRepository.create(data);
+    const criado = await this.participanteRepository.create(data);
+    await auditService.registrar({
+      estudoId: null,
+      usuarioId: userId,
+      acao: 'PARTICIPANT_CREATED',
+      entidade: 'Participante',
+      entidadeId: criado.id,
+      metadados: { participanteId: criado.id },
+    });
+    return criado;
   }
 
   async listar(userId: number) {
@@ -84,27 +94,27 @@ class ParticipanteService extends BaseService {
       return this.participanteRepository.findAll();
     }
 
-    if (scope.viewableStudyIds.length === 0 && !scope.canWriteParticipants) {
+    if (!scope.canWriteParticipants) {
       throw new AppError(
         'FORBIDDEN',
-        'Você não possui acesso a estudos para consultar participantes.',
+        'Você não possui permissão para consultar o cadastro civil de participantes.',
         HttpStatus.FORBIDDEN
       );
     }
 
     return this.participanteRepository.findAllScoped(
-      scope.viewableStudyIds,
+      scope.writableStudyIds,
       scope.canWriteParticipants
     );
   }
 
-  async getById(participanteId: number, userId: number) {
+  async getById(participanteId: number, userId: number, ip?: string) {
     const scope = await this.getUserScope(userId);
 
-    if (!scope.isAdmin && scope.viewableStudyIds.length === 0 && !scope.canWriteParticipants) {
+    if (!scope.isAdmin && !scope.canWriteParticipants) {
       throw new AppError(
         'FORBIDDEN',
-        'Você não possui acesso a estudos para consultar participantes.',
+        'Você não possui permissão para consultar o cadastro civil de participantes.',
         HttpStatus.FORBIDDEN
       );
     }
@@ -113,13 +123,23 @@ class ParticipanteService extends BaseService {
       ? await this.participanteRepository.findById(participanteId)
       : await this.participanteRepository.findByIdScoped(
           participanteId,
-          scope.viewableStudyIds,
+          scope.writableStudyIds,
           scope.canWriteParticipants
         );
 
     if (!participante) {
       throw new AppError('PARTICIPANT_NOT_FOUND', 'Participante não encontrado.', HttpStatus.NOT_FOUND);
     }
+
+    await auditService.registrar({
+      estudoId: null,
+      usuarioId: userId,
+      acao: 'PARTICIPANT_PII_READ',
+      entidade: 'Participante',
+      entidadeId: participanteId,
+      ip: ip ?? null,
+      metadados: { participanteId },
+    });
 
     return participante;
   }
@@ -154,7 +174,16 @@ class ParticipanteService extends BaseService {
       );
     }
 
-    return this.participanteRepository.update(participanteId, data);
+    const atualizado = await this.participanteRepository.update(participanteId, data);
+    await auditService.registrar({
+      estudoId: null,
+      usuarioId: userId,
+      acao: 'PARTICIPANT_UPDATED',
+      entidade: 'Participante',
+      entidadeId: participanteId,
+      metadados: { participanteId, camposAlterados: Object.keys(data) },
+    });
+    return atualizado;
   }
 
   async deletar(participanteId: number, userId: number) {
@@ -189,7 +218,16 @@ class ParticipanteService extends BaseService {
       }
     }
 
-    return this.participanteRepository.softDelete(participanteId);
+    const deletado = await this.participanteRepository.softDelete(participanteId);
+    await auditService.registrar({
+      estudoId: null,
+      usuarioId: userId,
+      acao: 'PARTICIPANT_DELETED',
+      entidade: 'Participante',
+      entidadeId: participanteId,
+      metadados: { participanteId },
+    });
+    return deletado;
   }
 
   async buscarExcluidos(userId: number) {
@@ -231,7 +269,16 @@ class ParticipanteService extends BaseService {
       );
     }
 
-    return this.participanteRepository.restaura(participanteId);
+    const restaurado = await this.participanteRepository.restaura(participanteId);
+    await auditService.registrar({
+      estudoId: null,
+      usuarioId: userId,
+      acao: 'PARTICIPANT_RESTORED',
+      entidade: 'Participante',
+      entidadeId: participanteId,
+      metadados: { participanteId },
+    });
+    return restaurado;
   }
 }
 

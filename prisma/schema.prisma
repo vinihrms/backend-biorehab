@@ -48,6 +48,7 @@ model Estudo {
   id                     Int          @id @default(autoincrement())
   nome                   String       @db.VarChar(100)
   sigla                  String       @db.VarChar(10)
+  caae                   String?      @db.VarChar(50)
   descricao              String?      @db.Text
   metaParticipantes      Int?
   status                 StatusEstudo @default(PLANEJAMENTO)
@@ -67,6 +68,7 @@ model Estudo {
   formularioRecrutamento FormularioRecrutamento?
   candidatos             CandidatoEstudo[]
   importacoes            ImportacaoLog[]
+  auditLogs              AuditLog[]
 
   @@map("estudos")
 }
@@ -84,15 +86,19 @@ model Usuario {
   updatedAt      DateTime  @updatedAt @map("updated_at")
   deletedAt      DateTime? @map("deleted_at")
 
-  permissoes PermissaoEstudo[]
+  permissoes          PermissaoEstudo[]
+  auditLogs           AuditLog[]
+  visitasCriadas      Visita[]              @relation("VisitaCreatedBy")
+  medicoesCriadas     Medicao[]             @relation("MedicaoCreatedBy")
+  intervencoesCriadas RegistroIntervencao[] @relation("IntervencaoCreatedBy")
 
   @@map("usuarios")
 }
 
 model Participante {
   id         Int       @id @default(autoincrement())
-  nome       String    @db.VarChar(150)
-  telefone   String?   @db.VarChar(20)
+  nome       String    @db.Text
+  telefone   String?   @db.Text
   sexo       Sexo
   nascimento DateTime  @db.Date
   createdAt  DateTime  @default(now()) @map("created_at")
@@ -151,6 +157,7 @@ model Visita {
   participacaoEstudoId Int       @map("participacao_estudo_id")
   tipoVisitaId         Int       @map("tipo_visita_id")
   createdBy            String    @map("created_by") @db.VarChar(150)
+  createdById          Int?      @map("created_by_id")
   notes                String?   @db.Text
   createdAt            DateTime  @default(now()) @map("created_at")
   updatedAt            DateTime  @updatedAt @map("updated_at")
@@ -158,6 +165,7 @@ model Visita {
 
   participacaoEstudo ParticipacaoEstudo @relation(fields: [participacaoEstudoId], references: [id], onDelete: Restrict)
   tipoVisita         TipoVisita         @relation(fields: [tipoVisitaId], references: [id], onDelete: Restrict)
+  createdByUser      Usuario?           @relation("VisitaCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   medicoes           Medicao[]
 
   @@unique([participacaoEstudoId, tipoVisitaId])
@@ -205,14 +213,16 @@ model Medicao {
   variavelId Int       @map("variavel_id")
   visitaId   Int       @map("visita_id")
   valorNum   Decimal?  @map("valor_num") @db.Decimal(10, 4)
-  valorText  String?   @map("valor_text") @db.Text
-  createdBy  String    @map("created_by") @db.VarChar(150)
-  createdAt  DateTime  @default(now()) @map("created_at")
-  updatedAt  DateTime  @updatedAt @map("updated_at")
-  deletedAt  DateTime? @map("deleted_at")
+  valorText   String?   @map("valor_text") @db.Text
+  createdBy   String    @map("created_by") @db.VarChar(150)
+  createdById Int?      @map("created_by_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
 
-  variavel Variavel @relation(fields: [variavelId], references: [id], onDelete: Cascade)
-  visita   Visita   @relation(fields: [visitaId], references: [id], onDelete: Cascade)
+  variavel      Variavel @relation(fields: [variavelId], references: [id], onDelete: Cascade)
+  visita        Visita   @relation(fields: [visitaId], references: [id], onDelete: Cascade)
+  createdByUser Usuario? @relation("MedicaoCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
   @@map("medicoes")
 }
@@ -259,6 +269,7 @@ model RegistroIntervencao {
   grupoEstudoId        Int       @map("grupo_estudo_id")
   data                 DateTime  @db.Date
   realizadoPor         String    @map("realizado_por") @db.VarChar(150)
+  createdById          Int?      @map("created_by_id")
   notas                String?   @db.Text
   createdAt            DateTime  @default(now()) @map("created_at")
   updatedAt            DateTime  @updatedAt @map("updated_at")
@@ -266,6 +277,7 @@ model RegistroIntervencao {
 
   participacaoEstudo ParticipacaoEstudo @relation(fields: [participacaoEstudoId], references: [id], onDelete: Restrict)
   grupoEstudo        GrupoEstudo        @relation(fields: [grupoEstudoId], references: [id], onDelete: Restrict)
+  createdByUser      Usuario?           @relation("IntervencaoCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
   @@map("registros_intervencao")
 }
@@ -321,9 +333,9 @@ model CandidatoEstudo {
   id               Int             @id @default(autoincrement())
   estudoId         Int             @map("estudo_id")
   formularioId     Int             @map("formulario_id")
-  nome             String          @db.VarChar(150)
-  telefone         String?         @db.VarChar(20)
-  email            String?         @db.VarChar(254)
+  nome             String          @db.Text
+  telefone         String?         @db.Text
+  email            String?         @db.Text
   sexo             Sexo
   nascimento       DateTime        @db.Date
   respostasTriagem Json?           @map("respostas_triagem")
@@ -356,4 +368,27 @@ model ImportacaoLog {
   estudo Estudo @relation(fields: [estudoId], references: [id], onDelete: Cascade)
 
   @@map("importacoes_log")
+}
+
+model AuditLog {
+  id           Int      @id @default(autoincrement())
+  estudoId     Int?     @map("estudo_id")
+  usuarioId    Int?     @map("usuario_id")
+  usuarioPapel String?  @map("usuario_papel") @db.VarChar(30)
+  acao         String   @db.VarChar(64)
+  entidade     String   @db.VarChar(50)
+  entidadeId   Int?     @map("entidade_id")
+  metadados    Json?
+  ipHash       String?  @map("ip_hash") @db.VarChar(64)
+  previousHash String?  @map("previous_hash") @db.VarChar(64)
+  entryHash    String   @map("entry_hash") @db.VarChar(64)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  estudo  Estudo?  @relation(fields: [estudoId], references: [id], onDelete: SetNull)
+  usuario Usuario? @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+
+  @@index([estudoId, id])
+  @@index([estudoId, createdAt])
+  @@index([acao, createdAt])
+  @@map("audit_logs")
 }

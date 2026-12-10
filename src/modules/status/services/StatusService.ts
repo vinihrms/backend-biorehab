@@ -7,6 +7,7 @@ import { HttpStatus } from '../../../utils/http-status';
 import EstudoRepository from '../../estudos/repositories/EstudoRepository';
 import StatusRepository from '../repositories/StatusRepository';
 import { AlterarStatusInput } from '../schemas/status.schema';
+import auditService from '../../auditoria/AuditService';
 
 
 const TRANSICOES_PERMITIDAS: Record<StatusEstudo, StatusEstudo[]> = {
@@ -41,7 +42,16 @@ class StatusService extends BaseService {
             );
         }
 
-        return this.statusRepository.alterarStatus(estudoId, novoStatus);
+        const atualizado = await this.statusRepository.alterarStatus(estudoId, novoStatus);
+        await auditService.registrar({
+            estudoId,
+            usuarioId: userId,
+            acao: 'STUDY_STATUS_CHANGED',
+            entidade: 'Estudo',
+            entidadeId: estudoId,
+            metadados: { de: estudo.status, para: novoStatus },
+        });
+        return atualizado;
 
     }
 

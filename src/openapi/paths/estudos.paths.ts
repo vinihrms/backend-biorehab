@@ -25,7 +25,8 @@ export const estudosPaths: OpenApiPaths = {
     post: createOperation({
       tag: 'Estudos',
       summary: 'Criar novo estudo',
-      description: 'Requer `isAdmin` ou `canCreateStudy = true`. O criador recebe papel `owner`.',
+      description:
+        'Requer `isAdmin` ou `canCreateStudy = true`. O criador recebe papel `owner`. Aceita campo opcional `caae` (registro CEP/Plataforma Brasil).',
       requestBody: jsonBody(criarEstudoSchema),
       successStatus: '201',
       errors: [403, 409],

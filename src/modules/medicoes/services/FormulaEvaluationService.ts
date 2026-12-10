@@ -1,6 +1,6 @@
 import { DataType, Prisma, Variavel } from '@prisma/client';
 import { Parser, type ParserOptions } from 'expr-eval';
-import prisma from '../../../config/prisma';
+import prisma, { type AppPrismaClientOrTx } from '../../../config/prisma';
 import { AppError } from '../../../errors/app-error';
 import { HttpStatus } from '../../../utils/http-status';
 
@@ -255,7 +255,7 @@ export class FormulaEvaluationService {
 
   static async recalcularVisita(
     visitaId: number,
-    client: Prisma.TransactionClient | typeof prisma = prisma
+    client: AppPrismaClientOrTx = prisma
   ) {
     const visita = await client.visita.findUnique({
       where: { id: visitaId },

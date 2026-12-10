@@ -8,6 +8,7 @@ import PermissaoEstudoRepository from '../repositories/PermissaoEstudoRepository
 import { Papel, Estudo, StatusEstudo } from '@prisma/client';
 import StudyAuthorization from '../../../authorization/StudyAuthorization';
 import UsuarioRepository from '../../usuarios/repositories/UsuarioRepository';
+import auditService from '../../auditoria/AuditService';
 
 
 class PermissaoEstudoService extends BaseService {
@@ -82,7 +83,16 @@ class PermissaoEstudoService extends BaseService {
             );
         }
 
-        return this.permissaoEstudoRepository.create(estudoId, usuario.id, data.papel);
+        const criada = await this.permissaoEstudoRepository.create(estudoId, usuario.id, data.papel);
+        await auditService.registrar({
+            estudoId,
+            usuarioId: userId,
+            acao: 'PERMISSION_GRANTED',
+            entidade: 'PermissaoEstudo',
+            entidadeId: criada.id,
+            metadados: { usuarioAlvoId: usuario.id, papelNovo: data.papel },
+        });
+        return criada;
     }
 
     async atualizar(usuarioLogadoId: number, data: AtualizarPermissaoEstudoInput, estudoId: number, usuarioId: number) {
@@ -139,7 +149,20 @@ class PermissaoEstudoService extends BaseService {
             );
         }
 
-        return this.permissaoEstudoRepository.atualizar(estudoId, usuarioId, data);
+        const atualizada = await this.permissaoEstudoRepository.atualizar(estudoId, usuarioId, data);
+        await auditService.registrar({
+            estudoId,
+            usuarioId: usuarioLogadoId,
+            acao: 'PERMISSION_UPDATED',
+            entidade: 'PermissaoEstudo',
+            entidadeId: permissao.id,
+            metadados: {
+                usuarioAlvoId: usuarioId,
+                papelAnterior: permissao.papel,
+                papelNovo: data.papel,
+            },
+        });
+        return atualizada;
     }
 
     async deletar(usuarioLogadoId: number, estudoId: number, usuarioId: number) {
@@ -176,7 +199,19 @@ class PermissaoEstudoService extends BaseService {
             );
         }
 
-        return this.permissaoEstudoRepository.hardDelete(estudoId, usuarioId);
+        const removida = await this.permissaoEstudoRepository.hardDelete(estudoId, usuarioId);
+        await auditService.registrar({
+            estudoId,
+            usuarioId: usuarioLogadoId,
+            acao: 'PERMISSION_REVOKED',
+            entidade: 'PermissaoEstudo',
+            entidadeId: permissao.id,
+            metadados: {
+                usuarioAlvoId: usuarioId,
+                papelAnterior: permissao.papel,
+            },
+        });
+        return removida;
     }
 
 }

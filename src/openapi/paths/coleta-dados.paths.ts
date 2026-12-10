@@ -252,12 +252,13 @@ export const coletaDadosPaths: OpenApiPaths = {
       tag: 'Exportação',
       summary: 'Exportar dados do estudo em CSV ou XLSX',
       description:
-        'Suporta layout `long` ou `wide` e respeita regras de cegamento (oculta coluna de grupo e aba de métodos quando o usuário está cegado).',
+        'Suporta layout `long` ou `wide`, respeita regras de cegamento, exporta `idade_anos` por padrão (`incluirDataNascimento` restrito a `isAdmin`/`owner`) e retorna `X-Export-SHA256` registrado no `AuditLog`.',
       parameters: [estudoIdParam],
       requestBody: jsonBody(exportarEstudoSchema),
       responses: {
         '200': {
-          description: 'Arquivo gerado para download (`Content-Disposition: attachment`).',
+          description:
+            'Arquivo gerado para download (`Content-Disposition: attachment`, `X-Export-SHA256`).',
           content: {
             'text/csv': { schema: { type: 'string', format: 'binary' } },
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': {

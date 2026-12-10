@@ -31,6 +31,7 @@ class DashboardService extends BaseService {
     const studyById = new Map<number, AccessibleStudyRow>();
     const studyIds: number[] = [];
     const linkableStudyIds: number[] = [];
+    const writableStudyIds: number[] = [];
     const planningManagedStudies: AccessibleStudyRow[] = [];
 
     const estudosPorStatus: Record<StatusEstudo, number> = {
@@ -55,6 +56,9 @@ class DashboardService extends BaseService {
       const podeVincular = isAdmin || (estudo.meuPapel !== null && LINKABLE_ROLES.has(estudo.meuPapel));
       if (podeVincular) {
         linkableStudyIds.push(estudo.id);
+        if (!isAdmin) {
+          writableStudyIds.push(estudo.id);
+        }
       }
 
       const podeGerenciar = isAdmin || (estudo.meuPapel !== null && MANAGER_ROLES.has(estudo.meuPapel));
@@ -81,8 +85,12 @@ class DashboardService extends BaseService {
     const planningManagedStudyIds = planningManagedStudies.map((e) => e.id);
     const sevenDaysAgo = new Date(Date.now() - SEVEN_DAYS_MS);
 
+    const canWriteParticipants = isAdmin || usuario.canCreateStudy || writableStudyIds.length > 0;
+
     const metrics = await this.dashboardRepository.getDashboardMetrics({
       isAdmin,
+      canWriteParticipants,
+      writableStudyIds,
       studyIds,
       linkableStudyIds,
       planningManagedStudyIds,

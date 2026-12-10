@@ -38,7 +38,7 @@ class ParticipanteController {
   buscaPorId = async (req: Request, res: Response): Promise<Response> => {
     const participanteId = Number(req.params.participanteId)
 
-    const participante = await this.participanteService.getById(participanteId, req.usuarioLogado.id);
+    const participante = await this.participanteService.getById(participanteId, req.usuarioLogado.id, req.ip);
     return sendSuccess(
       res,
       {
