@@ -24,10 +24,27 @@ export const campoTriagemSchema = z.object({
   opcoes: z.array(z.string().min(1).max(200)).optional(),
 });
 
+const urlOpcionalSchema = z.preprocess(
+  (val) => (val === '' || val === null || val === undefined ? null : val),
+  z
+    .string()
+    .trim()
+    .max(500)
+    .refine(
+      (u) => /^https?:\/\//i.test(u),
+      'A URL do TCLE deve iniciar com http:// ou https://.'
+    )
+    .nullable()
+    .optional()
+);
+
 export const salvarFormularioRecrutamentoSchema = z.object({
   ativo: z.boolean().optional().default(true),
   titulo: z.string().min(3).max(150),
   descricao: z.string().max(4000).nullable().optional(),
+  tcleVersao: z.string().trim().min(1).max(30).optional().default('v1.0'),
+  tcleTexto: z.string().max(15000).nullable().optional(),
+  tcleUrl: urlOpcionalSchema,
   camposTriagem: z.array(campoTriagemSchema).optional().default([]),
 });
 
@@ -37,6 +54,12 @@ export const inscricaoPublicaSchema = z.object({
   email: emailOpcionalSchema,
   sexo: z.nativeEnum(Sexo),
   nascimento: z.coerce.date(),
+  aceiteTcle: z
+    .boolean()
+    .refine(
+      (val) => val === true,
+      'O aceite do Termo de Consentimento Livre e Esclarecido (TCLE) é obrigatório.'
+    ),
   respostasTriagem: z.record(z.string(), z.unknown()).optional().default({}),
 });
 

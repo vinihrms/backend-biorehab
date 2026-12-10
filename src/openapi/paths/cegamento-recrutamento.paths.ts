@@ -173,6 +173,24 @@ export const cegamentoAndRecrutamentoPaths: OpenApiPaths = {
     }),
   },
 
+  '/api/estudos/{estudoId}/recrutamento/consort': {
+    get: createOperation({
+      tag: 'Recrutamento e Candidatos',
+      summary: 'Consultar métricas agregadas CONSORT da triagem do estudo',
+      parameters: [estudoIdParam],
+      errors: [403, 404],
+    }),
+  },
+
+  '/api/admin/retencao/expurgar-candidatos': {
+    post: createOperation({
+      tag: 'Recrutamento e Candidatos',
+      summary: 'Executar expurgo definitivo (LGPD) de candidatos expirados preservando contadores CONSORT',
+      description: 'Restrito a `isAdmin`.',
+      errors: [403],
+    }),
+  },
+
   '/api/estudos/{estudoId}/candidatos': {
     get: createOperation({
       tag: 'Recrutamento e Candidatos',

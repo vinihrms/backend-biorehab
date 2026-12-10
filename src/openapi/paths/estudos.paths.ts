@@ -4,8 +4,16 @@ import {
   jsonBody,
   type OpenApiPaths,
 } from '../openapi.helper';
-import { atualizarEstudoSchema, criarEstudoSchema } from '../../modules/estudos/schemas/estudo.schema';
-import { criarParticipacaoEstudo } from '../../modules/participacao_estudo/schemas/participacao_estudo.schema';
+import {
+  anonimizarEstudoSchema,
+  atualizarEstudoSchema,
+  criarEstudoSchema,
+} from '../../modules/estudos/schemas/estudo.schema';
+import {
+  aceitarTcleSchema,
+  criarParticipacaoEstudo,
+  revogarTcleSchema,
+} from '../../modules/participacao_estudo/schemas/participacao_estudo.schema';
 import {
   atualizarPermissaoEstudoSchema,
   criarPermissaoEstudoSchema,
@@ -72,6 +80,18 @@ export const estudosPaths: OpenApiPaths = {
       summary: 'Restaurar estudo excluído',
       parameters: [estudoIdParam],
       errors: [403, 404, 409],
+    }),
+  },
+
+  '/api/estudos/{estudoId}/anonimizar': {
+    post: createOperation({
+      tag: 'Estudos',
+      summary: 'Anonimizar estudo arquivado irreversivelmente (LGPD)',
+      description:
+        'Restrito a `isAdmin` ou `owner` em estudos `ARQUIVADO`. Congela `sexo` e `idade_anos` das visitas, remove vínculos civis e apaga participantes órfãos.',
+      parameters: [estudoIdParam],
+      requestBody: jsonBody(anonimizarEstudoSchema),
+      errors: [400, 403, 404, 409],
     }),
   },
 
@@ -152,7 +172,7 @@ export const estudosPaths: OpenApiPaths = {
   '/api/estudos/{estudoId}/participantes/{participanteId}': {
     get: createOperation({
       tag: 'Participantes do Estudo',
-      summary: 'Consultar participação específica no estudo',
+      summary: 'Consultar participação específica por participanteId',
       parameters: [estudoIdParam, intPathParam('participanteId', 'ID do participante')],
       errors: [403, 404],
     }),
@@ -164,12 +184,44 @@ export const estudosPaths: OpenApiPaths = {
     }),
   },
 
+  '/api/estudos/{estudoId}/participacoes/{participacaoId}': {
+    get: createOperation({
+      tag: 'Participantes do Estudo',
+      summary: 'Consultar participação específica por participacaoId (compatível com estudos anonimizados)',
+      parameters: [estudoIdParam, intPathParam('participacaoId', 'ID da participação')],
+      errors: [403, 404],
+    }),
+  },
+
   '/api/estudos/{estudoId}/participantes/{participanteId}/restaurar': {
     patch: createOperation({
       tag: 'Participantes do Estudo',
       summary: 'Restaurar vínculo de participante no estudo',
       parameters: [estudoIdParam, intPathParam('participanteId', 'ID do participante')],
       errors: [403, 404, 409],
+    }),
+  },
+
+  '/api/estudos/{estudoId}/participantes/{participanteId}/tcle/aceitar': {
+    patch: createOperation({
+      tag: 'Participantes do Estudo',
+      summary: 'Registrar aceite de TCLE do participante no estudo',
+      description: 'Registra versão e data de assinatura presencial/física do TCLE.',
+      parameters: [estudoIdParam, intPathParam('participanteId', 'ID do participante')],
+      requestBody: jsonBody(aceitarTcleSchema),
+      errors: [400, 403, 404, 409],
+    }),
+  },
+
+  '/api/estudos/{estudoId}/participantes/{participanteId}/tcle/revogar': {
+    post: createOperation({
+      tag: 'Participantes do Estudo',
+      summary: 'Revogar consentimento (TCLE) do participante no estudo',
+      description:
+        'Registra revogação de TCLE no AuditLog e bloqueia imediatamente novas visitas, medições e intervenções.',
+      parameters: [estudoIdParam, intPathParam('participanteId', 'ID do participante')],
+      requestBody: jsonBody(revogarTcleSchema),
+      errors: [400, 403, 404, 409],
     }),
   },
 };

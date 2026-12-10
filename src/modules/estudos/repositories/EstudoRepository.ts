@@ -185,7 +185,7 @@ class EstudoRepository extends BaseRepository {
         where: {
           estudoId: { in: studyIds },
           deletedAt: null,
-          participante: { deletedAt: null },
+          OR: [{ participanteId: null }, { participante: { deletedAt: null } }],
         },
         _count: { _all: true },
       }),
@@ -200,7 +200,7 @@ class EstudoRepository extends BaseRepository {
           participacaoEstudo: {
             deletedAt: null,
             estudoId: { in: studyIds },
-            participante: { deletedAt: null },
+            OR: [{ participanteId: null }, { participante: { deletedAt: null } }],
           },
         },
         _count: { _all: true },

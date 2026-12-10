@@ -201,19 +201,29 @@ describe('Infraestrutura HTTP, Rate Limit, Status e Contratos', () => {
     });
   });
 
-  it('schema de inscrição pública valida campos obrigatórios e limites de payload', () => {
+  it('schema de inscrição pública valida campos obrigatórios, aceiteTcle e limites de payload', () => {
     const valid = inscricaoPublicaSchema.safeParse({
       nome: 'João Voluntário',
       sexo: 'MASCULINO',
       nascimento: '1995-05-10',
+      aceiteTcle: true,
       respostasTriagem: { q1: 'Sim' },
     });
     expect(valid.success).toBe(true);
+
+    const withoutTcle = inscricaoPublicaSchema.safeParse({
+      nome: 'João Voluntário',
+      sexo: 'MASCULINO',
+      nascimento: '1995-05-10',
+      aceiteTcle: false,
+    });
+    expect(withoutTcle.success).toBe(false);
 
     const invalid = inscricaoPublicaSchema.safeParse({
       nome: 'Jo',
       sexo: 'MASCULINO',
       nascimento: '1995-05-10',
+      aceiteTcle: true,
     });
     expect(invalid.success).toBe(false);
   });

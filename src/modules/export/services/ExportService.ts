@@ -46,6 +46,14 @@ class ExportService extends BaseService {
       );
     }
 
+    if (data.incluirDataNascimento && estudoMeta.anonimizadoEm != null) {
+      throw new AppError(
+        'STUDY_ANONYMIZED',
+        'Este estudo foi anonimizado irreversivelmente; não há datas de nascimento civis disponíveis.',
+        HttpStatus.CONFLICT
+      );
+    }
+
     const estudo = await this.exportRepository.buscarDadosDoEstudo(estudoId);
     const dataset = this.exportBuilder.montar(estudo, data, {
       canViewAll: blinding.canViewAll,

@@ -300,10 +300,14 @@ export class FormulaEvaluationService {
       }
     }
 
-    const idadeAnos = this.calcularIdadeAnos(
-      visita.participacaoEstudo.participante.nascimento,
-      visita.data
-    );
+    const idadeAnos = visita.participacaoEstudo.participante?.nascimento
+      ? this.calcularIdadeAnos(
+          visita.participacaoEstudo.participante.nascimento,
+          visita.data
+        )
+      : visita.idadeAnosCongelada !== null && visita.idadeAnosCongelada !== undefined
+        ? Number(visita.idadeAnosCongelada)
+        : 0;
 
     const ordenadas = this.ordenarTopologicamente(variaveisCalculadas);
     const atualizadas = [];

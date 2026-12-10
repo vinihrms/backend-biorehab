@@ -194,16 +194,19 @@ class ExportBuilder {
 
         if (opcoes.incluirParticipantes) {
           linha.codigo = participacao.codigo;
-          linha.sexo = participacao.participante?.sexo ?? null;
+          linha.sexo = participacao.participante?.sexo ?? participacao.sexoCongelado ?? null;
           linha.idade_anos =
-            primeiraVisita && participacao.participante?.nascimento
-              ? Number(
-                  FormulaEvaluationService.calcularIdadeAnos(
-                    new Date(participacao.participante.nascimento),
-                    new Date(primeiraVisita.data)
-                  ).toFixed(2)
-                )
-              : null;
+            primeiraVisita?.idadeAnosCongelada !== null &&
+            primeiraVisita?.idadeAnosCongelada !== undefined
+              ? Number(Number(primeiraVisita.idadeAnosCongelada).toFixed(2))
+              : primeiraVisita && participacao.participante?.nascimento
+                ? Number(
+                    FormulaEvaluationService.calcularIdadeAnos(
+                      new Date(participacao.participante.nascimento),
+                      new Date(primeiraVisita.data)
+                    ).toFixed(2)
+                  )
+                : null;
           if (opcoes.incluirDataNascimento) {
             linha.nascimento = participacao.participante?.nascimento ?? null;
           }
@@ -287,15 +290,18 @@ class ExportBuilder {
 
           if (opcoes.incluirParticipantes) {
             linha.codigo = participacao.codigo;
-            linha.sexo = participacao.participante?.sexo ?? null;
-            linha.idade_anos = participacao.participante?.nascimento
-              ? Number(
-                  FormulaEvaluationService.calcularIdadeAnos(
-                    new Date(participacao.participante.nascimento),
-                    new Date(visita.data)
-                  ).toFixed(2)
-                )
-              : null;
+            linha.sexo = participacao.participante?.sexo ?? participacao.sexoCongelado ?? null;
+            linha.idade_anos =
+              visita.idadeAnosCongelada !== null && visita.idadeAnosCongelada !== undefined
+                ? Number(Number(visita.idadeAnosCongelada).toFixed(2))
+                : participacao.participante?.nascimento
+                  ? Number(
+                      FormulaEvaluationService.calcularIdadeAnos(
+                        new Date(participacao.participante.nascimento),
+                        new Date(visita.data)
+                      ).toFixed(2)
+                    )
+                  : null;
             if (opcoes.incluirDataNascimento) {
               linha.nascimento = participacao.participante?.nascimento ?? null;
             }

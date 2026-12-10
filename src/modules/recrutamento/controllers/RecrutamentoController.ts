@@ -8,9 +8,12 @@ import {
   salvarFormularioRecrutamentoSchema,
 } from '../schemas/recrutamento.schema';
 import RecrutamentoService from '../services/RecrutamentoService';
+import AdminAuthorization from '../../../authorization/AdminAuthorization';
+import candidatoRetencaoService from '../services/CandidatoRetencaoService';
 
 class RecrutamentoController {
   private recrutamentoService = new RecrutamentoService();
+  private adminAuthorization = new AdminAuthorization();
 
   obterFormulario = async (req: Request, res: Response): Promise<Response> => {
     const estudoId = Number(req.params.estudoId);
@@ -92,6 +95,22 @@ class RecrutamentoController {
       res,
       { data, message: 'Candidato convertido em participante do estudo com sucesso!' },
       HttpStatus.CREATED
+    );
+  };
+
+  obterConsort = async (req: Request, res: Response): Promise<Response> => {
+    const estudoId = Number(req.params.estudoId);
+    const data = await this.recrutamentoService.obterConsort(req.usuarioLogado.id, estudoId);
+    return sendSuccess(res, { data, message: 'Métricas CONSORT consultadas com sucesso!' }, HttpStatus.OK);
+  };
+
+  expurgarCandidatos = async (req: Request, res: Response): Promise<Response> => {
+    await this.adminAuthorization.isAdmin(req.usuarioLogado.id);
+    const data = await candidatoRetencaoService.executarExpurgo(req.usuarioLogado.id);
+    return sendSuccess(
+      res,
+      { data, message: 'Rotina de expurgo de candidatos concluída com sucesso!' },
+      HttpStatus.OK
     );
   };
 }

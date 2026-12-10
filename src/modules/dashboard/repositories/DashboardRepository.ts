@@ -121,7 +121,7 @@ class DashboardRepository extends BaseRepository {
               participacaoEstudo: {
                 deletedAt: null,
                 estudoId: { in: studyIds },
-                participante: { deletedAt: null },
+                OR: [{ participanteId: null }, { participante: { deletedAt: null } }],
               },
             },
           })
@@ -138,7 +138,7 @@ class DashboardRepository extends BaseRepository {
                 participacaoEstudo: {
                   deletedAt: null,
                   estudoId: { in: studyIds },
-                  participante: { deletedAt: null },
+                  OR: [{ participanteId: null }, { participante: { deletedAt: null } }],
                 },
               },
             },
@@ -190,7 +190,7 @@ class DashboardRepository extends BaseRepository {
               participacaoEstudo: {
                 deletedAt: null,
                 estudoId: { in: studyIds },
-                participante: { deletedAt: null },
+                OR: [{ participanteId: null }, { participante: { deletedAt: null } }],
                 estudo: { deletedAt: null },
               },
             },

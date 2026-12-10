@@ -102,6 +102,8 @@ class AuditRepository extends BaseRepository {
       quebrasEmergenciais,
       permissoesAtuais,
       totalParticipacoesAtivas,
+      comAceiteTcle,
+      revogadosTcle,
     ] = await Promise.all([
       this.prisma.estudo.findFirst({
         where: { id: estudoId, deletedAt: null },
@@ -115,6 +117,13 @@ class AuditRepository extends BaseRepository {
           createdAt: true,
           cegamentoQuebradoEm: true,
           cegamentoQuebradoPorId: true,
+          anonimizadoEm: true,
+          anonimizadoPorId: true,
+          consortInscritos: true,
+          consortAprovados: true,
+          consortRecusados: true,
+          consortExpurgados: true,
+          ultimoExpurgoEm: true,
         },
       }),
       this.prisma.medicao.findFirst({
@@ -166,6 +175,21 @@ class AuditRepository extends BaseRepository {
       this.prisma.participacaoEstudo.count({
         where: { estudoId, deletedAt: null },
       }),
+      this.prisma.participacaoEstudo.count({
+        where: {
+          estudoId,
+          deletedAt: null,
+          tcleAceitoEm: { not: null },
+          tcleRevogadoEm: null,
+        },
+      }),
+      this.prisma.participacaoEstudo.count({
+        where: {
+          estudoId,
+          deletedAt: null,
+          tcleRevogadoEm: { not: null },
+        },
+      }),
     ]);
 
     return {
@@ -175,6 +199,8 @@ class AuditRepository extends BaseRepository {
       quebrasEmergenciais,
       permissoesAtuais,
       totalParticipacoesAtivas,
+      comAceiteTcle,
+      revogadosTcle,
     };
   }
 }

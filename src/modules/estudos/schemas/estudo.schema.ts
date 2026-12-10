@@ -11,6 +11,12 @@ export const criarEstudoSchema = z.object({
 
 export const atualizarEstudoSchema = criarEstudoSchema.partial();
 
+export const anonimizarEstudoSchema = z.object({
+  confirmarSigla: z.string().trim().min(1).max(10),
+});
+
 export type CriarEstudoInput = z.infer<typeof criarEstudoSchema>;
 
 export type AtualizarEstudoInput = z.infer<typeof atualizarEstudoSchema>;
+
+export type AnonimizarEstudoInput = z.infer<typeof anonimizarEstudoSchema>;

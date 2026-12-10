@@ -169,6 +169,23 @@ class StudyAuthorization {
   }
 
   /**
+   * Apenas `owner` ou `isAdmin` podem acionar anonimização irreversível de estudo arquivado.
+   */
+  async canAnonymizeStudy(userId: number, estudoId: number): Promise<StudyAccess> {
+    const access = await this.getAccess(userId, estudoId);
+
+    if (access.usuario.isAdmin || access.papel === Papel.owner) {
+      return access;
+    }
+
+    throw new AppError(
+      'FORBIDDEN',
+      'Apenas o proprietário do estudo ou administradores podem executar a anonimização irreversível.',
+      HttpStatus.FORBIDDEN
+    );
+  }
+
+  /**
    * Em estudos cegos (antes da revelação oficial), protege a visualização dos grupos e
    * descrições de método:
    * - `interventionist` sempre pode visualizar os grupos para executar o protocolo.

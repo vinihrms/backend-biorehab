@@ -65,7 +65,14 @@ class VisitaService extends BaseService {
         }
         await this.studyAuthorization.canCollectMeasurements(usuarioId, participacao.estudoId);
 
-        
+        if (participacao.tcleRevogadoEm !== null) {
+            throw new AppError(
+                'CONSENT_REVOKED',
+                'O consentimento (TCLE) deste participante foi revogado; novas visitas estão bloqueadas.',
+                HttpStatus.CONFLICT
+            );
+        }
+
         const tipoDeVisita = await this.tipoVisitaRepository.buscaPorId(participacao.estudoId, data.tipoVisitaId);
         if (!tipoDeVisita) {
             throw new AppError('TIPO_VISITA_NOT_FOUND', 'Tipo de visita não encontrado.', HttpStatus.NOT_FOUND);
@@ -113,6 +120,14 @@ class VisitaService extends BaseService {
         await this.studyAuthorization.canCollectMeasurements(usuarioId, participacao.estudoId);
         await this.validacaoStatus.canCollectData(participacao.estudo);
 
+        if (participacao.tcleRevogadoEm !== null) {
+            throw new AppError(
+                'CONSENT_REVOKED',
+                'O consentimento (TCLE) deste participante foi revogado; edições nesta visita estão bloqueadas.',
+                HttpStatus.CONFLICT
+            );
+        }
+
         const visita = await this.visitaRepository.buscaPorId(participacaoId, visitaId);
         if (!visita) {
             throw new AppError('VISITA_NOT_FOUND', 'Visita não encontrada.', HttpStatus.NOT_FOUND);
@@ -139,6 +154,14 @@ class VisitaService extends BaseService {
         await this.studyAuthorization.canCollectMeasurements(usuarioId, participacao.estudoId);
         await this.validacaoStatus.canCollectData(participacao.estudo);
 
+        if (participacao.tcleRevogadoEm !== null) {
+            throw new AppError(
+                'CONSENT_REVOKED',
+                'O consentimento (TCLE) deste participante foi revogado; edições nesta visita estão bloqueadas.',
+                HttpStatus.CONFLICT
+            );
+        }
+
         const visita = await this.visitaRepository.buscaPorId(participacaoId, visitaId);
         if (!visita) {
             throw new AppError('VISITA_NOT_FOUND', 'Visita não encontrada.', HttpStatus.NOT_FOUND);
@@ -164,6 +187,14 @@ class VisitaService extends BaseService {
 
         await this.studyAuthorization.canCollectMeasurements(usuarioId, participacao.estudoId);
         await this.validacaoStatus.canCollectData(participacao.estudo);
+
+        if (participacao.tcleRevogadoEm !== null) {
+            throw new AppError(
+                'CONSENT_REVOKED',
+                'O consentimento (TCLE) deste participante foi revogado; a restauração de visitas está bloqueada.',
+                HttpStatus.CONFLICT
+            );
+        }
 
         const visita = await this.visitaRepository.buscaPorIdComDeletado(participacaoId, visitaId);
         if (!visita) {

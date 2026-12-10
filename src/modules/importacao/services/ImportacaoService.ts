@@ -520,7 +520,9 @@ class ImportacaoService extends BaseService {
       participacoesExistentes.map((p) => [p.codigo.toLowerCase(), p])
     );
     const partPorNome = new Map(
-      participacoesExistentes.map((p) => [normalizarTextoChave(p.participante.nome), p])
+      participacoesExistentes
+        .filter((p) => p.participante !== null)
+        .map((p) => [normalizarTextoChave(p.participante!.nome), p])
     );
 
     const codigosNovos = new Set<string>();
@@ -898,7 +900,9 @@ class ImportacaoService extends BaseService {
         participacoesExistentes.map((p) => [p.codigo.toLowerCase(), p])
       );
       const partPorNome = new Map(
-        participacoesExistentes.map((p) => [normalizarTextoChave(p.participante.nome), p])
+        participacoesExistentes
+          .filter((p) => p.participante !== null)
+          .map((p) => [normalizarTextoChave(p.participante!.nome), p])
       );
 
       let ultimoNumeroCodigo = 0;
@@ -955,6 +959,12 @@ class ImportacaoService extends BaseService {
           partPorCodigo.set(participacao.codigo.toLowerCase(), participacao);
           partPorNome.set(normalizarTextoChave(participante.nome), participacao);
           participantesCriados += 1;
+        } else if (participacao.tcleRevogadoEm !== null) {
+          throw new AppError(
+            'CONSENT_REVOKED',
+            `O participante ${participacao.codigo} revogou o TCLE; remova suas linhas da planilha para importar.`,
+            HttpStatus.CONFLICT
+          );
         }
 
         for (const visitaData of linha.visitas) {

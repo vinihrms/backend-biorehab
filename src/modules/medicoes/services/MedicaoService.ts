@@ -204,6 +204,14 @@ class MedicaoService extends BaseService {
       visita.participacaoEstudo.estudoId
     );
 
+    if (visita.participacaoEstudo.tcleRevogadoEm !== null) {
+      throw new AppError(
+        'CONSENT_REVOKED',
+        'O consentimento (TCLE) deste participante foi revogado; novas medições estão bloqueadas.',
+        HttpStatus.CONFLICT
+      );
+    }
+
     const variavel = await this.variavelExiste(data.variavelId);
     const estudo = await this.estudoExiste(variavel.estudoId);
     await this.validacaoStatus.canCollectData(estudo);
@@ -312,6 +320,14 @@ class MedicaoService extends BaseService {
     );
     await this.validacaoStatus.canCollectData(visita.participacaoEstudo.estudo);
 
+    if (visita.participacaoEstudo.tcleRevogadoEm !== null) {
+      throw new AppError(
+        'CONSENT_REVOKED',
+        'O consentimento (TCLE) deste participante foi revogado; alterações em medições estão bloqueadas.',
+        HttpStatus.CONFLICT
+      );
+    }
+
     const medicao = await this.medicaoRepository.buscaPorId(visitaId, medicaoId);
     if (!medicao) {
       throw new AppError('MEDICAO_NOT_FOUND', 'Medição não encontrada.', HttpStatus.NOT_FOUND);
@@ -359,6 +375,14 @@ class MedicaoService extends BaseService {
     );
     await this.validacaoStatus.canCollectData(visita.participacaoEstudo.estudo);
 
+    if (visita.participacaoEstudo.tcleRevogadoEm !== null) {
+      throw new AppError(
+        'CONSENT_REVOKED',
+        'O consentimento (TCLE) deste participante foi revogado; alterações em medições estão bloqueadas.',
+        HttpStatus.CONFLICT
+      );
+    }
+
     const medicao = await this.medicaoRepository.buscaPorId(visitaId, medicaoId);
     if (!medicao) {
       throw new AppError('MEDICAO_NOT_FOUND', 'Medição não encontrada.', HttpStatus.NOT_FOUND);
@@ -402,6 +426,14 @@ class MedicaoService extends BaseService {
       visita.participacaoEstudo.estudoId
     );
     await this.validacaoStatus.canCollectData(visita.participacaoEstudo.estudo);
+
+    if (visita.participacaoEstudo.tcleRevogadoEm !== null) {
+      throw new AppError(
+        'CONSENT_REVOKED',
+        'O consentimento (TCLE) deste participante foi revogado; a restauração de medições está bloqueada.',
+        HttpStatus.CONFLICT
+      );
+    }
 
     const medicao = await this.medicaoRepository.buscaPorIdComDeletado(visitaId, medicaoId);
     if (!medicao) {

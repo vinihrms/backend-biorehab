@@ -471,6 +471,14 @@ class CegamentoService extends BaseService {
     const access = await this.studyAuthorization.canManageInterventions(userId, participacao.estudo);
     await StudyStatusValidation.canCollectData(participacao.estudo);
 
+    if (participacao.tcleRevogadoEm !== null) {
+      throw new AppError(
+        'CONSENT_REVOKED',
+        'O consentimento (TCLE) deste participante foi revogado; novas intervenções estão bloqueadas.',
+        HttpStatus.CONFLICT
+      );
+    }
+
     if (!participacao.alocacao) {
       throw new AppError(
         'ALLOCATION_REQUIRED',
@@ -509,6 +517,14 @@ class CegamentoService extends BaseService {
 
     await this.studyAuthorization.canManageInterventions(userId, participacao.estudo);
     await StudyStatusValidation.canCollectData(participacao.estudo);
+
+    if (participacao.tcleRevogadoEm !== null) {
+      throw new AppError(
+        'CONSENT_REVOKED',
+        'O consentimento (TCLE) deste participante foi revogado; edições de intervenção estão bloqueadas.',
+        HttpStatus.CONFLICT
+      );
+    }
 
     const intervencao = await prisma.registroIntervencao.findFirst({
       where: { id: intervencaoId, participacaoEstudoId: participacaoId, deletedAt: null },
@@ -551,6 +567,14 @@ class CegamentoService extends BaseService {
 
     await this.studyAuthorization.canManageInterventions(userId, participacao.estudo);
     await StudyStatusValidation.canCollectData(participacao.estudo);
+
+    if (participacao.tcleRevogadoEm !== null) {
+      throw new AppError(
+        'CONSENT_REVOKED',
+        'O consentimento (TCLE) deste participante foi revogado; edições de intervenção estão bloqueadas.',
+        HttpStatus.CONFLICT
+      );
+    }
 
     const intervencao = await prisma.registroIntervencao.findFirst({
       where: { id: intervencaoId, participacaoEstudoId: participacaoId, deletedAt: null },

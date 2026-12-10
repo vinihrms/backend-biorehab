@@ -12,7 +12,8 @@
     "seed": "tsx -r dotenv/config seed/seed.ts",
     "migrate": "prisma migrate deploy",
     "postinstall": "prisma generate",
-    "pii:encrypt-existing": "tsx -r dotenv/config src/scripts/encryptExistingPii.ts"
+    "pii:encrypt-existing": "tsx -r dotenv/config src/scripts/encryptExistingPii.ts",
+    "job:purge-candidates": "tsx -r dotenv/config src/scripts/purgeExpiredCandidates.ts"
   },
   "keywords": [],
   "author": "",

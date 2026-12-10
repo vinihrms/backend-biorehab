@@ -53,8 +53,41 @@ class ParticipacaoEstudoRepository extends BaseRepository {
             data: {
                 estudoId: estudoId,
                 participanteId: dadosValidados.participanteId,
-                codigo
+                codigo,
+                ...(dadosValidados.tcleVersao !== undefined
+                    ? {
+                        tcleVersao: dadosValidados.tcleVersao,
+                        tcleAceitoEm: dadosValidados.tcleAceitoEm ?? new Date(),
+                    }
+                    : {}),
             }
+        });
+    }
+
+    async registrarAceiteTcle(participacaoId: number, tcleVersao: string, tcleAceitoEm: Date) {
+        return this.prisma.participacaoEstudo.update({
+            where: { id: participacaoId },
+            data: {
+                tcleVersao,
+                tcleAceitoEm,
+            },
+            include: {
+                participante: true,
+            },
+        });
+    }
+
+    async revogarTcle(participacaoId: number, usuarioId: number, motivo: string) {
+        return this.prisma.participacaoEstudo.update({
+            where: { id: participacaoId },
+            data: {
+                tcleRevogadoEm: new Date(),
+                tcleRevogadoPorId: usuarioId,
+                tcleMotivoRevogacao: motivo,
+            },
+            include: {
+                participante: true,
+            },
         });
     }
 
@@ -80,6 +113,20 @@ class ParticipacaoEstudoRepository extends BaseRepository {
                 estudo: true
             }
         })
+    }
+
+    async buscaParticipacaoPorEstudoEId(estudoId: number, participacaoId: number) {
+        return this.prisma.participacaoEstudo.findFirst({
+            where: {
+                id: participacaoId,
+                estudoId,
+                deletedAt: null
+            },
+            include: {
+                participante: true,
+                estudo: true
+            }
+        });
     }
 
 

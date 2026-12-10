@@ -2,7 +2,11 @@ import { Participante, ParticipacaoEstudo } from '@prisma/client';
 import type { Request, Response } from 'express';
 import { HttpStatus } from '../../../utils/http-status';
 import { sendSuccess } from '../../../utils/response';
-import { atualizarParticipacaoEstudo, criarParticipacaoEstudo } from '../schemas/participacao_estudo.schema';
+import {
+  aceitarTcleSchema,
+  criarParticipacaoEstudo,
+  revogarTcleSchema,
+} from '../schemas/participacao_estudo.schema';
 import ParticipanteEstudoService from '../services/ParticipacaoEstudoService';
 
 class ParticipacaoEstudoController {
@@ -92,6 +96,68 @@ class ParticipacaoEstudoController {
       HttpStatus.OK
     );
   }
+
+  buscaPorParticipacaoId = async (req: Request, res: Response): Promise<Response> => {
+    const estudoId = Number(req.params.estudoId);
+    const participacaoId = Number(req.params.participacaoId);
+    const participacao = await this.participacaoEstudoService.listarPorEstudoEParticipacaoId(
+      req.usuarioLogado.id,
+      estudoId,
+      participacaoId
+    );
+    return sendSuccess(
+      res,
+      {
+        data: participacao,
+        message: 'Participação do estudo listada com sucesso!',
+      },
+      HttpStatus.OK
+    );
+  };
+
+  aceitarTcle = async (req: Request, res: Response): Promise<Response> => {
+    const estudoId = Number(req.params.estudoId);
+    const participanteId = Number(req.params.participanteId);
+    const dados = aceitarTcleSchema.parse(req.body);
+
+    const participacao = await this.participacaoEstudoService.aceitarTcle(
+      req.usuarioLogado.id,
+      estudoId,
+      participanteId,
+      dados
+    );
+
+    return sendSuccess(
+      res,
+      {
+        data: participacao,
+        message: 'Aceite do TCLE registrado com sucesso!',
+      },
+      HttpStatus.OK
+    );
+  };
+
+  revogarTcle = async (req: Request, res: Response): Promise<Response> => {
+    const estudoId = Number(req.params.estudoId);
+    const participanteId = Number(req.params.participanteId);
+    const dados = revogarTcleSchema.parse(req.body);
+
+    const participacao = await this.participacaoEstudoService.revogarTcle(
+      req.usuarioLogado.id,
+      estudoId,
+      participanteId,
+      dados
+    );
+
+    return sendSuccess(
+      res,
+      {
+        data: participacao,
+        message: 'Revogação do TCLE registrada com sucesso!',
+      },
+      HttpStatus.OK
+    );
+  };
 
 }
 

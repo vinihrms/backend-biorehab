@@ -281,10 +281,25 @@ class AuditService {
         },
         totalParticipacoesAtivas: snapshot.totalParticipacoesAtivas,
         exportacoes,
-        tcle: null,
+        tcle: {
+          totalParticipacoes: snapshot.totalParticipacoesAtivas,
+          comAceiteTcle: snapshot.comAceiteTcle,
+          pendentesTcle: Math.max(
+            0,
+            snapshot.totalParticipacoesAtivas - snapshot.comAceiteTcle - snapshot.revogadosTcle
+          ),
+          revogadosTcle: snapshot.revogadosTcle,
+        },
         anonimizacao: {
-          anonimizado: false,
-          anonimizadoEm: null,
+          anonimizado: Boolean(snapshot.estudo.anonimizadoEm),
+          anonimizadoEm: snapshot.estudo.anonimizadoEm,
+        },
+        consort: {
+          inscritos: snapshot.estudo.consortInscritos,
+          aprovados: snapshot.estudo.consortAprovados,
+          recusados: snapshot.estudo.consortRecusados,
+          expurgados: snapshot.estudo.consortExpurgados,
+          ultimoExpurgoEm: snapshot.estudo.ultimoExpurgoEm,
         },
       },
     };

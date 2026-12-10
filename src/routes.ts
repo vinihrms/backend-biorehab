@@ -162,6 +162,7 @@ routes.post('/api/estudos', autenticacaoMiddleware, asyncHandler(estudoControlle
 routes.patch('/api/estudos/:estudoId', autenticacaoMiddleware, asyncHandler(estudoController.atualizar));
 routes.delete('/api/estudos/:estudoId', autenticacaoMiddleware, asyncHandler(estudoController.deletar));
 routes.patch('/api/estudos/:estudoId/restaurar', autenticacaoMiddleware, asyncHandler(estudoController.restaurar));
+routes.post('/api/estudos/:estudoId/anonimizar', autenticacaoMiddleware, asyncHandler(estudoController.anonimizar));
 
 // ============================================================================
 // AUDITORIA E INTEGRIDADE DO ESTUDO
@@ -210,6 +211,11 @@ routes.get(
   autenticacaoMiddleware,
   asyncHandler(ParticipacaoEstudoController.buscaParticipacao)
 );
+routes.get(
+  '/api/estudos/:estudoId/participacoes/:participacaoId',
+  autenticacaoMiddleware,
+  asyncHandler(ParticipacaoEstudoController.buscaPorParticipacaoId)
+);
 routes.post(
   '/api/estudos/:estudoId/participantes',
   autenticacaoMiddleware,
@@ -219,6 +225,16 @@ routes.patch(
   '/api/estudos/:estudoId/participantes/:participanteId/restaurar',
   autenticacaoMiddleware,
   asyncHandler(ParticipacaoEstudoController.restaurar)
+);
+routes.patch(
+  '/api/estudos/:estudoId/participantes/:participanteId/tcle/aceitar',
+  autenticacaoMiddleware,
+  asyncHandler(ParticipacaoEstudoController.aceitarTcle)
+);
+routes.post(
+  '/api/estudos/:estudoId/participantes/:participanteId/tcle/revogar',
+  autenticacaoMiddleware,
+  asyncHandler(ParticipacaoEstudoController.revogarTcle)
 );
 routes.delete(
   '/api/estudos/:estudoId/participantes/:participanteId',
@@ -405,6 +421,16 @@ routes.post(
   '/api/estudos/:estudoId/recrutamento/regenerar-token',
   autenticacaoMiddleware,
   asyncHandler(RecrutamentoController.regenerarToken)
+);
+routes.get(
+  '/api/estudos/:estudoId/recrutamento/consort',
+  autenticacaoMiddleware,
+  asyncHandler(RecrutamentoController.obterConsort)
+);
+routes.post(
+  '/api/admin/retencao/expurgar-candidatos',
+  autenticacaoMiddleware,
+  asyncHandler(RecrutamentoController.expurgarCandidatos)
 );
 routes.get(
   '/api/estudos/:estudoId/candidatos',

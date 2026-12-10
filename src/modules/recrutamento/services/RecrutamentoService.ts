@@ -54,6 +54,9 @@ class RecrutamentoService extends BaseService {
           ativo: data.ativo,
           titulo: data.titulo,
           descricao: data.descricao ?? null,
+          tcleVersao: data.tcleVersao,
+          tcleTexto: data.tcleTexto ?? null,
+          tcleUrl: data.tcleUrl ?? null,
           camposTriagem: data.camposTriagem as unknown as Prisma.InputJsonValue,
         },
       });
@@ -68,6 +71,9 @@ class RecrutamentoService extends BaseService {
         ativo: data.ativo,
         titulo: data.titulo,
         descricao: data.descricao ?? null,
+        tcleVersao: data.tcleVersao,
+        tcleTexto: data.tcleTexto ?? null,
+        tcleUrl: data.tcleUrl ?? null,
         camposTriagem: data.camposTriagem as unknown as Prisma.InputJsonValue,
       },
     });
@@ -118,8 +124,12 @@ class RecrutamentoService extends BaseService {
     return {
       estudoNome: formulario.estudo.nome,
       estudoSigla: formulario.estudo.sigla,
+      estudoCaae: formulario.estudo.caae ?? null,
       titulo: formulario.titulo,
       descricao: formulario.descricao,
+      tcleVersao: formulario.tcleVersao,
+      tcleTexto: formulario.tcleTexto ?? null,
+      tcleUrl: formulario.tcleUrl ?? null,
       camposTriagem: (formulario.camposTriagem as unknown as CampoTriagem[]) ?? [],
     };
   }
@@ -271,30 +281,75 @@ class RecrutamentoService extends BaseService {
       }
     }
 
-    const candidato = await prisma.candidatoEstudo.create({
-      data: {
-        estudoId: formulario.estudoId,
-        formularioId: formulario.id,
-        nome: data.nome,
-        telefone: data.telefone ?? null,
-        email: data.email ?? null,
-        sexo: data.sexo,
-        nascimento: data.nascimento,
-        respostasTriagem: respostasSanitizadas as Prisma.InputJsonValue,
-        status: StatusCandidato.PENDENTE,
-      },
-      select: {
-        id: true,
-        nome: true,
-        status: true,
-        createdAt: true,
-      },
+    const candidato = await prisma.$transaction(async (tx) => {
+      const criado = await tx.candidatoEstudo.create({
+        data: {
+          estudoId: formulario.estudoId,
+          formularioId: formulario.id,
+          nome: data.nome,
+          telefone: data.telefone ?? null,
+          email: data.email ?? null,
+          sexo: data.sexo,
+          nascimento: data.nascimento,
+          tcleVersao: formulario.tcleVersao,
+          tcleAceitoEm: new Date(),
+          respostasTriagem: respostasSanitizadas as Prisma.InputJsonValue,
+          status: StatusCandidato.PENDENTE,
+        },
+        select: {
+          id: true,
+          nome: true,
+          status: true,
+          tcleVersao: true,
+          tcleAceitoEm: true,
+          createdAt: true,
+        },
+      });
+
+      await tx.estudo.update({
+        where: { id: formulario.estudoId },
+        data: {
+          consortInscritos: { increment: 1 },
+        },
+      });
+
+      return criado;
     });
 
     return candidato;
   }
 
   // ==================== GESTÃO DE CANDIDATOS PELA EQUIPE ====================
+
+  async obterConsort(userId: number, estudoId: number) {
+    const estudo = await this.studyAuthorization.estudoExiste(estudoId);
+    await this.studyAuthorization.canView(userId, estudoId);
+
+    const agrupados = await prisma.candidatoEstudo.groupBy({
+      by: ['status'],
+      where: { estudoId },
+      _count: { _all: true },
+    });
+
+    const ativosPorStatus: Record<StatusCandidato, number> = {
+      PENDENTE: 0,
+      CONTATADO: 0,
+      APROVADO: 0,
+      RECUSADO: 0,
+    };
+    for (const row of agrupados) {
+      ativosPorStatus[row.status] = row._count._all;
+    }
+
+    return {
+      inscritos: estudo.consortInscritos,
+      aprovados: estudo.consortAprovados,
+      recusados: estudo.consortRecusados,
+      expurgados: estudo.consortExpurgados,
+      ultimoExpurgoEm: estudo.ultimoExpurgoEm,
+      ativosPorStatus,
+    };
+  }
 
   async listarCandidatos(userId: number, estudoId: number, status?: StatusCandidato) {
     await this.studyAuthorization.estudoExiste(estudoId);
@@ -326,12 +381,39 @@ class RecrutamentoService extends BaseService {
       throw new AppError('CANDIDATO_NOT_FOUND', 'Candidato não encontrado neste estudo.', HttpStatus.NOT_FOUND);
     }
 
-    return prisma.candidatoEstudo.update({
-      where: { id: candidatoId },
-      data: {
-        ...(data.status !== undefined ? { status: data.status } : {}),
-        ...(data.notasContato !== undefined ? { notasContato: data.notasContato ?? null } : {}),
-      },
+    return prisma.$transaction(async (tx) => {
+      const atualizado = await tx.candidatoEstudo.update({
+        where: { id: candidatoId },
+        data: {
+          ...(data.status !== undefined ? { status: data.status } : {}),
+          ...(data.notasContato !== undefined ? { notasContato: data.notasContato ?? null } : {}),
+        },
+      });
+
+      if (data.status !== undefined && data.status !== candidato.status) {
+        const deltaAprovados =
+          (data.status === StatusCandidato.APROVADO ? 1 : 0) -
+          (candidato.status === StatusCandidato.APROVADO ? 1 : 0);
+        const deltaRecusados =
+          (data.status === StatusCandidato.RECUSADO ? 1 : 0) -
+          (candidato.status === StatusCandidato.RECUSADO ? 1 : 0);
+
+        if (deltaAprovados !== 0 || deltaRecusados !== 0) {
+          await tx.estudo.update({
+            where: { id: estudoId },
+            data: {
+              ...(deltaAprovados !== 0
+                ? { consortAprovados: { increment: deltaAprovados } }
+                : {}),
+              ...(deltaRecusados !== 0
+                ? { consortRecusados: { increment: deltaRecusados } }
+                : {}),
+            },
+          });
+        }
+      }
+
+      return atualizado;
     });
   }
 
@@ -384,6 +466,8 @@ class RecrutamentoService extends BaseService {
           estudoId,
           participanteId: participante.id,
           codigo,
+          tcleVersao: candidato.tcleVersao ?? null,
+          tcleAceitoEm: candidato.tcleAceitoEm ?? null,
         },
         include: { participante: true },
       });
@@ -395,6 +479,18 @@ class RecrutamentoService extends BaseService {
           participanteId: participante.id,
         },
       });
+
+      if (candidato.status !== StatusCandidato.APROVADO) {
+        await tx.estudo.update({
+          where: { id: estudoId },
+          data: {
+            consortAprovados: { increment: 1 },
+            ...(candidato.status === StatusCandidato.RECUSADO
+              ? { consortRecusados: { decrement: 1 } }
+              : {}),
+          },
+        });
+      }
 
       await auditService.registrar({
         estudoId,

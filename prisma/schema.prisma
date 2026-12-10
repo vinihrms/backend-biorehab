@@ -55,6 +55,13 @@ model Estudo {
   estudoCego             Boolean      @default(false) @map("estudo_cego")
   cegamentoQuebradoEm    DateTime?    @map("cegamento_quebrado_em")
   cegamentoQuebradoPorId Int?         @map("cegamento_quebrado_por_id")
+  anonimizadoEm          DateTime?    @map("anonimizado_em")
+  anonimizadoPorId       Int?         @map("anonimizado_por_id")
+  consortInscritos       Int          @default(0) @map("consort_inscritos")
+  consortAprovados       Int          @default(0) @map("consort_aprovados")
+  consortRecusados       Int          @default(0) @map("consort_recusados")
+  consortExpurgados      Int          @default(0) @map("consort_expurgados")
+  ultimoExpurgoEm        DateTime?    @map("ultimo_expurgo_em")
 
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
@@ -159,6 +166,7 @@ model Visita {
   createdBy            String    @map("created_by") @db.VarChar(150)
   createdById          Int?      @map("created_by_id")
   notes                String?   @db.Text
+  idadeAnosCongelada   Decimal?  @map("idade_anos_congelada") @db.Decimal(7, 4)
   createdAt            DateTime  @default(now()) @map("created_at")
   updatedAt            DateTime  @updatedAt @map("updated_at")
   deletedAt            DateTime? @map("deleted_at")
@@ -173,16 +181,23 @@ model Visita {
 }
 
 model ParticipacaoEstudo {
-  id             Int       @id @default(autoincrement())
-  estudoId       Int       @map("estudo_id")
-  participanteId Int       @map("participante_id")
-  codigo         String    @db.VarChar(20)
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
-  deletedAt      DateTime? @map("deleted_at")
+  id                  Int       @id @default(autoincrement())
+  estudoId            Int       @map("estudo_id")
+  participanteId      Int?      @map("participante_id")
+  codigo              String    @db.VarChar(20)
+  sexoCongelado       Sexo?     @map("sexo_congelado")
+  anonimizadoEm       DateTime? @map("anonimizado_em")
+  tcleVersao          String?   @map("tcle_versao") @db.VarChar(30)
+  tcleAceitoEm        DateTime? @map("tcle_aceito_em")
+  tcleRevogadoEm      DateTime? @map("tcle_revogado_em")
+  tcleRevogadoPorId   Int?      @map("tcle_revogado_por_id")
+  tcleMotivoRevogacao String?   @map("tcle_motivo_revogacao") @db.Text
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+  deletedAt           DateTime? @map("deleted_at")
 
   estudo       Estudo                @relation(fields: [estudoId], references: [id], onDelete: Cascade)
-  participante Participante          @relation(fields: [participanteId], references: [id], onDelete: Restrict)
+  participante Participante?         @relation(fields: [participanteId], references: [id], onDelete: SetNull)
   visitas      Visita[]
   alocacao     AlocacaoGrupo?
   intervencoes RegistroIntervencao[]
@@ -319,6 +334,9 @@ model FormularioRecrutamento {
   ativo         Boolean  @default(true)
   titulo        String   @db.VarChar(150)
   descricao     String?  @db.Text
+  tcleVersao    String   @default("v1.0") @map("tcle_versao") @db.VarChar(30)
+  tcleTexto     String?  @map("tcle_texto") @db.Text
+  tcleUrl       String?  @map("tcle_url") @db.VarChar(500)
   camposTriagem Json?    @map("campos_triagem")
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
@@ -342,6 +360,8 @@ model CandidatoEstudo {
   status           StatusCandidato @default(PENDENTE)
   notasContato     String?         @map("notas_contato") @db.Text
   participanteId   Int?            @map("participante_id")
+  tcleVersao       String?         @map("tcle_versao") @db.VarChar(30)
+  tcleAceitoEm     DateTime?       @map("tcle_aceito_em")
   createdAt        DateTime        @default(now()) @map("created_at")
   updatedAt        DateTime        @updatedAt @map("updated_at")
 

@@ -3,7 +3,12 @@ import type { Request, Response } from 'express';
 import { HttpStatus } from '../../../utils/http-status';
 import { sendSuccess } from '../../../utils/response';
 import EstudoService from '../services/EstudoService';
-import { atualizarEstudoSchema, criarEstudoSchema } from '../schemas/estudo.schema';
+import studyAnonymizationService from '../services/StudyAnonymizationService';
+import {
+  anonimizarEstudoSchema,
+  atualizarEstudoSchema,
+  criarEstudoSchema,
+} from '../schemas/estudo.schema';
 
 class EstudoController {
   private estudoService = new EstudoService();
@@ -103,6 +108,26 @@ class EstudoController {
       HttpStatus.OK
     );
   }
+
+  anonimizar = async (req: Request, res: Response): Promise<Response> => {
+    const estudoId = Number(req.params.estudoId);
+    const { confirmarSigla } = anonimizarEstudoSchema.parse(req.body);
+
+    const resultado = await studyAnonymizationService.anonimizarEstudo(
+      req.usuarioLogado.id,
+      estudoId,
+      confirmarSigla
+    );
+
+    return sendSuccess(
+      res,
+      {
+        data: resultado,
+        message: 'Estudo anonimizado irreversivelmente com sucesso!',
+      },
+      HttpStatus.OK
+    );
+  };
   
 }
 export default new EstudoController();

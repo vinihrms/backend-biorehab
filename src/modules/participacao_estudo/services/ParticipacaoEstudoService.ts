@@ -1,16 +1,20 @@
-import { criarParticipacaoEstudo, CriarParticipacaoInput } from './../schemas/participacao_estudo.schema';
-import { ParticipacaoEstudo } from '@prisma/client';
+import {
+    AceitarTcleInput,
+    CriarParticipacaoInput,
+    RevogarTcleInput,
+} from './../schemas/participacao_estudo.schema';
+import { StatusEstudo } from '@prisma/client';
 import { AppError } from '../../../errors/app-error';
 import { BaseService } from '../../../services/base.service';
 import { HttpStatus } from '../../../utils/http-status';
 import ParticipacaoEstudoRepository from '../repositories/ParticipacaoEstudoRepository';
 import EstudoRepository from '../../estudos/repositories/EstudoRepository';
 import StudyAuthorization from '../../../authorization/StudyAuthorization';
-import { userInfo } from 'node:os';
 import ParticipanteRepository from '../../participantes/repositories/ParticipanteRepository';
 import VisitaRepository from '../../visitas/repositories/VisitaRepository';
 import StudyStatusValidation from '../../../validation/StudyStatusValidation';
 import { sanitizeParticipantByRole } from '../../../utils/participant-privacy';
+import auditService from '../../auditoria/AuditService';
 class ParticipacaoEstudoService extends BaseService {
     private participacaoEstudoRepository = new ParticipacaoEstudoRepository();
     private estudoRepository = new EstudoRepository();
@@ -87,6 +91,32 @@ class ParticipacaoEstudoService extends BaseService {
             throw new AppError(
                 "PARTICIPACAO_NOT_FOUND",
                 "Participante não está vinculado a este estudo.",
+                HttpStatus.NOT_FOUND
+            );
+        }
+
+        return {
+            ...participacao,
+            participante: participacao.participante
+                ? sanitizeParticipantByRole(participacao.participante, access.papel, access.usuario.isAdmin)
+                : null,
+        };
+    }
+
+    async listarPorEstudoEParticipacaoId(usuarioId: number, estudoId: number, participacaoId: number) {
+        await this.estudoExiste(estudoId);
+        const access = await this.studyAuthorization.canView(usuarioId, estudoId);
+
+        const participacao =
+            await this.participacaoEstudoRepository.buscaParticipacaoPorEstudoEId(
+                estudoId,
+                participacaoId
+            );
+
+        if (!participacao) {
+            throw new AppError(
+                'PARTICIPACAO_NOT_FOUND',
+                'Participação não encontrada neste estudo.',
                 HttpStatus.NOT_FOUND
             );
         }
@@ -202,6 +232,125 @@ class ParticipacaoEstudoService extends BaseService {
 
         return this.participacaoEstudoRepository.restaura(participacao.id);
 
+    }
+
+    async aceitarTcle(
+        usuarioId: number,
+        estudoId: number,
+        participanteId: number,
+        data: AceitarTcleInput
+    ) {
+        const estudo = await this.estudoExiste(estudoId);
+        const access = await this.studyAuthorization.canLinkParticipant(usuarioId, estudoId);
+        await this.validacaoStatus.canCollectData(estudo);
+
+        const participacao = await this.participacaoEstudoRepository.buscaParticipacao(
+            estudoId,
+            participanteId
+        );
+        if (!participacao) {
+            throw new AppError(
+                'PARTICIPACAO_NOT_FOUND',
+                'Participante não está vinculado a este estudo.',
+                HttpStatus.NOT_FOUND
+            );
+        }
+
+        if (participacao.tcleRevogadoEm !== null) {
+            throw new AppError(
+                'CONSENT_REVOKED',
+                'O TCLE deste participante foi revogado; não é possível registrar novo aceite.',
+                HttpStatus.CONFLICT
+            );
+        }
+
+        const atualizada = await this.participacaoEstudoRepository.registrarAceiteTcle(
+            participacao.id,
+            data.tcleVersao,
+            data.tcleAceitoEm ?? new Date()
+        );
+
+        await auditService.registrar({
+            estudoId,
+            usuarioId,
+            acao: 'TCLE_ACCEPTED',
+            entidade: 'ParticipacaoEstudo',
+            entidadeId: participacao.id,
+            metadados: {
+                participacaoCodigo: participacao.codigo,
+                tcleVersao: data.tcleVersao,
+            },
+        });
+
+        return {
+            ...atualizada,
+            participante: atualizada.participante
+                ? sanitizeParticipantByRole(atualizada.participante, access.papel, access.usuario.isAdmin)
+                : null,
+        };
+    }
+
+    async revogarTcle(
+        usuarioId: number,
+        estudoId: number,
+        participanteId: number,
+        data: RevogarTcleInput
+    ) {
+        const estudo = await this.estudoExiste(estudoId);
+        const access = await this.studyAuthorization.canLinkParticipant(usuarioId, estudoId);
+
+        if (estudo.status === StatusEstudo.ARQUIVADO) {
+            throw new AppError(
+                'STUDY_ARCHIVED',
+                'Não é possível registrar revogação de TCLE em estudo arquivado.',
+                HttpStatus.CONFLICT
+            );
+        }
+
+        const participacao = await this.participacaoEstudoRepository.buscaParticipacao(
+            estudoId,
+            participanteId
+        );
+        if (!participacao) {
+            throw new AppError(
+                'PARTICIPACAO_NOT_FOUND',
+                'Participante não está vinculado a este estudo.',
+                HttpStatus.NOT_FOUND
+            );
+        }
+
+        if (participacao.tcleRevogadoEm !== null) {
+            throw new AppError(
+                'CONSENT_ALREADY_REVOKED',
+                'O consentimento (TCLE) deste participante já foi revogado.',
+                HttpStatus.CONFLICT
+            );
+        }
+
+        const atualizada = await this.participacaoEstudoRepository.revogarTcle(
+            participacao.id,
+            usuarioId,
+            data.motivo
+        );
+
+        await auditService.registrar({
+            estudoId,
+            usuarioId,
+            acao: 'TCLE_REVOKED',
+            entidade: 'ParticipacaoEstudo',
+            entidadeId: participacao.id,
+            metadados: {
+                participacaoCodigo: participacao.codigo,
+                motivo: data.motivo,
+            },
+        });
+
+        return {
+            ...atualizada,
+            participante: atualizada.participante
+                ? sanitizeParticipantByRole(atualizada.participante, access.papel, access.usuario.isAdmin)
+                : null,
+        };
     }
 
 }

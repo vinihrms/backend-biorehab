@@ -40,6 +40,7 @@ class VisitaRepository extends BaseRepository {
                         codigo: true,
                         estudoId: true,
                         deletedAt: true,
+                        tcleRevogadoEm: true,
                         estudo: true
                     }
                 }
