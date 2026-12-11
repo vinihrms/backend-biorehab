@@ -137,7 +137,7 @@ export function emailVerificationCodeTemplate(params: {
   nome: string;
   code: string;
   expiresMinutes: number;
-  verifyUrl: string;
+  verifyUrl?: string;
 }): RenderedMail {
   const nome = params.nome || 'pesquisador(a)';
   const subject = `Código de verificação: ${params.code} — BioRehab Lab`;
@@ -145,13 +145,11 @@ export function emailVerificationCodeTemplate(params: {
     title: 'Confirme seu e-mail para concluir o cadastro',
     preheader: `Seu código de verificação de 6 dígitos é ${params.code}.`,
     bodyHtml: `<p style="margin:0 0 12px;">Olá, <strong>${escapeHtml(nome)}</strong>.</p>
-      <p style="margin:0 0 14px;">Para encaminhar sua solicitação de cadastro para aprovação de um administrador, informe o código de 6 dígitos abaixo na plataforma:</p>
+      <p style="margin:0 0 14px;">Para encaminhar sua solicitação de cadastro para aprovação de um administrador, informe o código de 6 dígitos abaixo na tela de verificação da plataforma:</p>
       <div style="margin:18px 0;padding:18px;background:#ecf1fb;border:1px dashed #122B78;border-radius:10px;text-align:center;font-family:'Courier New',Courier,monospace;font-size:30px;font-weight:700;letter-spacing:8px;color:#0D2268;">
         ${escapeHtml(params.code)}
       </div>
       <p style="margin:0 0 12px;">Este código expira em <strong>${params.expiresMinutes} minutos</strong> e permite no máximo 5 tentativas.</p>`,
-    ctaLabel: 'Abrir tela de verificação',
-    ctaUrl: params.verifyUrl,
   });
   const text = [
     `Olá, ${nome}.`,
@@ -159,8 +157,7 @@ export function emailVerificationCodeTemplate(params: {
     `Seu código de verificação de 6 dígitos no BioRehab Lab é: ${params.code}`,
     `Ele expira em ${params.expiresMinutes} minutos.`,
     '',
-    `Tela de verificação: ${params.verifyUrl}`,
-    '',
+    'Informe esse código na tela de verificação aberta no navegador.',
     'Após confirmar o código, sua conta seguirá para aprovação de um administrador.',
   ].join('\n');
 

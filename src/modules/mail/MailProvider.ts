@@ -59,6 +59,7 @@ export class SmtpMailProvider implements MailProvider {
     try {
       await transporter.sendMail({
         from,
+        ...(user ? { replyTo: user } : {}),
         to: message.to,
         subject: message.subject,
         text: message.text,
