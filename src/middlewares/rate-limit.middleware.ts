@@ -20,6 +20,15 @@ export const authRateLimiter = rateLimit({
   message: createRateLimitHandler('Muitas tentativas de autenticação. Tente novamente em alguns minutos.'),
 });
 
+export const emailAuthRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 8,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  statusCode: HttpStatus.TOO_MANY_REQUESTS,
+  message: createRateLimitHandler('Muitas solicitações de e-mail. Aguarde alguns minutos antes de tentar novamente.'),
+});
+
 export const publicRecruitmentReadLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 60,

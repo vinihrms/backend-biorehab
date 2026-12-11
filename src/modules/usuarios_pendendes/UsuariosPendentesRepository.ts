@@ -3,10 +3,12 @@ import { BaseRepository } from "../../repositories/base.repository";
 class UsuariosPendentesRepository extends BaseRepository {
 
     async findById(userId: number){
-        return await this.prisma.usuario.findUnique({
+        return await this.prisma.usuario.findFirst({
             where: {
                 id: userId,
-                isActive: false
+                isActive: false,
+                deletedAt: null,
+                emailVerifiedAt: { not: null },
             }
         })
     }
@@ -14,7 +16,9 @@ class UsuariosPendentesRepository extends BaseRepository {
     async findAll(){
         return await this.prisma.usuario.findMany({
             where: {
-                isActive: false
+                isActive: false,
+                deletedAt: null,
+                emailVerifiedAt: { not: null },
             }, select: {
                 id: true,
                 nome: true,

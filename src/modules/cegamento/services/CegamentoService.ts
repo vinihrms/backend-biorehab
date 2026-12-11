@@ -6,6 +6,8 @@ import { BaseService } from '../../../services/base.service';
 import { HttpStatus } from '../../../utils/http-status';
 import StudyStatusValidation from '../../../validation/StudyStatusValidation';
 import auditService from '../../auditoria/AuditService';
+import mailService from '../../mail/MailService';
+import { findStudyGovernanceRecipients } from '../../mail/StudyRecipients';
 import { sanitizeParticipantByRole } from '../../../utils/participant-privacy';
 import {
   AlocarEmLoteInput,
@@ -324,6 +326,16 @@ class CegamentoService extends BaseService {
       metadados: { totalGrupos: grupos.length },
     });
 
+    const recipients = await findStudyGovernanceRecipients(estudoId);
+    await mailService.notifyStudyGovernanceEvent({
+      recipients,
+      estudoId,
+      estudoNome: estudo.nome,
+      estudoSigla: estudo.sigla,
+      eventoTitulo: 'Revelação final do cegamento executada',
+      detalhes: `O cegamento completo do estudo foi revelado oficialmente (${grupos.length} grupo(s) expostos para análise).`,
+    });
+
     return {
       estudo: estudoAtualizado,
       grupos,
@@ -410,6 +422,16 @@ class CegamentoService extends BaseService {
         participacaoCodigo: participacao.codigo,
         motivoQuebra: data.motivo,
       },
+    });
+
+    const recipients = await findStudyGovernanceRecipients(estudoId);
+    await mailService.notifyStudyGovernanceEvent({
+      recipients,
+      estudoId,
+      estudoNome: estudo.nome,
+      estudoSigla: estudo.sigla,
+      eventoTitulo: 'Quebra emergencial individual de cegamento',
+      detalhes: `Código do participante: ${participacao.codigo} | Responsável: ${access.usuario.nome} | Motivo clínico: ${data.motivo}`,
     });
 
     return {

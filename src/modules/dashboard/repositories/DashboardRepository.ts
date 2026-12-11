@@ -149,6 +149,7 @@ class DashboardRepository extends BaseRepository {
             where: {
               isActive: false,
               deletedAt: null,
+              emailVerifiedAt: { not: null },
             },
           })
         : Promise.resolve(null),

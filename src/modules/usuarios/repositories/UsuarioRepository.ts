@@ -25,6 +25,24 @@ class UsuarioRepository extends BaseRepository {
     });
   }
 
+  async findAllByEmailOrRa(email: string, ra: string): Promise<Usuario[]> {
+    return this.prisma.usuario.findMany({
+      where: { OR: [{ email }, { ra }] },
+    });
+  }
+
+  async findActiveAdminEmails(): Promise<string[]> {
+    const admins = await this.prisma.usuario.findMany({
+      where: {
+        isAdmin: true,
+        isActive: true,
+        deletedAt: null,
+      },
+      select: { email: true },
+    });
+    return admins.map((a) => a.email);
+  }
+
   async findById(id: number): Promise<Usuario | null> {
     return this.prisma.usuario.findUnique({ where: { id } });
   }

@@ -7,6 +7,8 @@ import { BaseService } from '../../../services/base.service';
 import { HttpStatus } from '../../../utils/http-status';
 import StudyStatusValidation from '../../../validation/StudyStatusValidation';
 import auditService from '../../auditoria/AuditService';
+import mailService from '../../mail/MailService';
+import { findStudyRecruitmentTeamEmails } from '../../mail/StudyRecipients';
 import {
   AtualizarCandidatoInput,
   CampoTriagem,
@@ -314,6 +316,25 @@ class RecrutamentoService extends BaseService {
       });
 
       return criado;
+    });
+
+    if (data.email) {
+      await mailService.sendCandidateReceipt({
+        to: data.email,
+        estudoNome: formulario.estudo.nome,
+        estudoSigla: formulario.estudo.sigla,
+        tcleVersao: formulario.tcleVersao,
+        tcleTexto: formulario.tcleTexto,
+        tcleUrl: formulario.tcleUrl,
+      });
+    }
+
+    const teamEmails = await findStudyRecruitmentTeamEmails(formulario.estudoId);
+    await mailService.notifyStudyTeamNewCandidate({
+      recipients: teamEmails,
+      estudoId: formulario.estudoId,
+      estudoNome: formulario.estudo.nome,
+      estudoSigla: formulario.estudo.sigla,
     });
 
     return candidato;

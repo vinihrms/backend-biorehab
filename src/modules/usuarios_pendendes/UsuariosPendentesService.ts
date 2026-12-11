@@ -2,6 +2,7 @@ import AdminAuthorization from "../../authorization/AdminAuthorization";
 import { AppError } from "../../errors/app-error";
 import { BaseService } from "../../services/base.service";
 import { HttpStatus } from "../../utils/http-status";
+import mailService from "../mail/MailService";
 import UsuariosPendentesRepository from "./UsuariosPendentesRepository";
 
 class UsuariosPendentesService extends BaseService {
@@ -26,7 +27,13 @@ class UsuariosPendentesService extends BaseService {
             );
         }
 
-        return this.usuariosPendentesRepository.ativar(userId, canCreateStudy);
+        const ativado = await this.usuariosPendentesRepository.ativar(userId, canCreateStudy);
+        await mailService.notifyUserApproved({
+            to: ativado.email,
+            nome: ativado.nome,
+            canCreateStudy: ativado.canCreateStudy,
+        });
+        return ativado;
     }
 
     async recusar(userLogadoId: number, userId: number) {
@@ -42,6 +49,10 @@ class UsuariosPendentesService extends BaseService {
         }
 
         await this.usuariosPendentesRepository.hardDelete(userId);
+        await mailService.notifyUserRejected({
+            to: usuarioQueSeraDeletado.email,
+            nome: usuarioQueSeraDeletado.nome,
+        });
     }
 
 };

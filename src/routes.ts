@@ -3,6 +3,7 @@ import { Router } from 'express';
 import autenticacaoMiddleware, { RequestAutenticado } from './middlewares/auth.middleware';
 import {
   authRateLimiter,
+  emailAuthRateLimiter,
   heavyOperationRateLimiter,
   publicRecruitmentReadLimiter,
   publicRecruitmentSubmitLimiter,
@@ -38,6 +39,19 @@ const routes = Router();
 // ============================================================================
 
 routes.post('/api/auth/cadastro', authRateLimiter, asyncHandler(authController.cadastrar));
+routes.post('/api/auth/verificar-email', authRateLimiter, asyncHandler(authController.verificarEmail));
+routes.post(
+  '/api/auth/reenviar-verificacao',
+  emailAuthRateLimiter,
+  asyncHandler(authController.reenviarVerificacao)
+);
+routes.post('/api/auth/esqueci-senha', emailAuthRateLimiter, asyncHandler(authController.esqueciSenha));
+routes.get(
+  '/api/auth/redefinir-senha/validar',
+  authRateLimiter,
+  asyncHandler(authController.validarTokenRedefinicao)
+);
+routes.post('/api/auth/redefinir-senha', authRateLimiter, asyncHandler(authController.redefinirSenha));
 routes.post('/api/auth/login', authRateLimiter, asyncHandler(authController.login));
 
 routes.get(

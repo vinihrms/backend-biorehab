@@ -4,6 +4,12 @@ import {
   type OpenApiPaths,
   strPathParam,
 } from '../openapi.helper';
+import {
+  esqueciSenhaSchema,
+  redefinirSenhaSchema,
+  reenviarVerificacaoSchema,
+  verificarEmailSchema,
+} from '../../modules/auth/schemas/email-auth.schema';
 import { loginSchema } from '../../modules/auth/schemas/login.schema';
 import { cadastrarUsuarioSchema } from '../../modules/auth/schemas/register.schema';
 import { inscricaoPublicaSchema } from '../../modules/recrutamento/schemas/recrutamento.schema';
@@ -62,13 +68,75 @@ export const authAndPublicPaths: OpenApiPaths = {
   '/api/auth/cadastro': {
     post: createOperation({
       tag: 'Autenticação e Saúde',
-      summary: 'Cadastrar novo usuário',
-      description: 'Cria uma conta pendente de aprovação administrativa (`isActive = false`).',
+      summary: 'Cadastrar novo usuário (etapa 1 — envia código 6 dígitos)',
+      description:
+        'Cria uma conta não verificada (`emailVerifiedAt = null, isActive = false`) e envia código de 6 dígitos por e-mail.',
       isPublic: true,
       requestBody: jsonBody(cadastrarUsuarioSchema),
       successStatus: '201',
-      successDescription: 'Usuário cadastrado com sucesso (aguardando ativação).',
+      successDescription: 'Usuário cadastrado; aguarda validação do código de 6 dígitos.',
       errors: [409],
+    }),
+  },
+
+  '/api/auth/verificar-email': {
+    post: createOperation({
+      tag: 'Autenticação e Saúde',
+      summary: 'Confirmar e-mail com código de 6 dígitos (etapa 2)',
+      description:
+        'Valida o código de 6 dígitos e encaminha a conta para a fila de aprovação do administrador.',
+      isPublic: true,
+      requestBody: jsonBody(verificarEmailSchema),
+      successDescription: 'E-mail confirmado com sucesso.',
+      errors: [400],
+    }),
+  },
+
+  '/api/auth/reenviar-verificacao': {
+    post: createOperation({
+      tag: 'Autenticação e Saúde',
+      summary: 'Reenviar código de verificação de 6 dígitos',
+      description: 'Gera e reenvia um novo código de 6 dígitos respeitando o intervalo de cooldown.',
+      isPublic: true,
+      requestBody: jsonBody(reenviarVerificacaoSchema),
+      successDescription: 'Solicitação de reenvio processada.',
+      errors: [400],
+    }),
+  },
+
+  '/api/auth/esqueci-senha': {
+    post: createOperation({
+      tag: 'Autenticação e Saúde',
+      summary: 'Solicitar link de redefinição de senha',
+      description:
+        'Envia link de uso único (expira em 30 min) para contas ativas. Retorna resposta genérica anti-enumeração.',
+      isPublic: true,
+      requestBody: jsonBody(esqueciSenhaSchema),
+      successDescription: 'Solicitação processada.',
+      errors: [400],
+    }),
+  },
+
+  '/api/auth/redefinir-senha/validar': {
+    get: createOperation({
+      tag: 'Autenticação e Saúde',
+      summary: 'Validar token de redefinição de senha',
+      description: 'Verifica se o token informado em query (`?token=...`) ainda é válido.',
+      isPublic: true,
+      successDescription: 'Status de validade do token.',
+      errors: [400],
+    }),
+  },
+
+  '/api/auth/redefinir-senha': {
+    post: createOperation({
+      tag: 'Autenticação e Saúde',
+      summary: 'Redefinir senha com token do e-mail',
+      description: 'Atualiza a senha da conta, revoga tokens JWT antigos e invalida o link de reset.',
+      isPublic: true,
+      requestBody: jsonBody(redefinirSenhaSchema),
+      successDescription: 'Senha redefinida com sucesso.',
+      errors: [400],
     }),
   },
 

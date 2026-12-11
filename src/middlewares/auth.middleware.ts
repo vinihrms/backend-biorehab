@@ -68,6 +68,7 @@ export default async function autenticacaoMiddleware(
         isAdmin: true,
         isActive: true,
         canCreateStudy: true,
+        passwordChangedAt: true,
         deletedAt: true,
       },
     });
@@ -78,6 +79,14 @@ export default async function autenticacaoMiddleware(
 
     if (!usuario.isActive) {
       return next(new AppError('USER_INACTIVE', 'Sua conta está inativa. Entre em contato com o administrador.', HttpStatus.FORBIDDEN));
+    }
+
+    if (
+      usuario.passwordChangedAt &&
+      typeof payload.iat === 'number' &&
+      payload.iat * 1000 < usuario.passwordChangedAt.getTime() - 1000
+    ) {
+      return next(new AppError('TOKEN_REVOKED', 'Sua senha foi alterada. Faça login novamente.', HttpStatus.UNAUTHORIZED));
     }
 
     req.usuarioLogado = {

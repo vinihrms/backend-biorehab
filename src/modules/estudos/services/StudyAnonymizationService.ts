@@ -4,6 +4,8 @@ import prisma from '../../../config/prisma';
 import { AppError } from '../../../errors/app-error';
 import { HttpStatus } from '../../../utils/http-status';
 import auditService from '../../auditoria/AuditService';
+import mailService from '../../mail/MailService';
+import { findStudyGovernanceRecipients } from '../../mail/StudyRecipients';
 import FormulaEvaluationService from '../../medicoes/services/FormulaEvaluationService';
 
 class StudyAnonymizationService {
@@ -39,7 +41,7 @@ class StudyAnonymizationService {
 
     const now = new Date();
 
-    return prisma.$transaction(async (tx) => {
+    const resultado = await prisma.$transaction(async (tx) => {
       const participacoes = await tx.participacaoEstudo.findMany({
         where: { estudoId },
         include: {
@@ -138,6 +140,18 @@ class StudyAnonymizationService {
         candidatosExpurgados: candidatosRemovidos.count,
       };
     });
+
+    const recipients = await findStudyGovernanceRecipients(estudoId);
+    await mailService.notifyStudyGovernanceEvent({
+      recipients,
+      estudoId,
+      estudoNome: estudo.nome,
+      estudoSigla: estudo.sigla,
+      eventoTitulo: 'Anonimização irreversível pós-guarda concluída',
+      detalhes: `${resultado.participacoesAnonimizadas} participação(ões) anonimizada(s), ${resultado.participantesOrfaosRemovidos} registro(s) civil(is) órfão(s) removido(s) e ${resultado.candidatosExpurgados} candidato(s) expurgado(s).`,
+    });
+
+    return resultado;
   }
 }
 

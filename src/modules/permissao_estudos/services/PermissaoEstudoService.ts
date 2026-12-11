@@ -9,6 +9,7 @@ import { Papel, Estudo, StatusEstudo } from '@prisma/client';
 import StudyAuthorization from '../../../authorization/StudyAuthorization';
 import UsuarioRepository from '../../usuarios/repositories/UsuarioRepository';
 import auditService from '../../auditoria/AuditService';
+import mailService from '../../mail/MailService';
 
 
 class PermissaoEstudoService extends BaseService {
@@ -92,6 +93,14 @@ class PermissaoEstudoService extends BaseService {
             entidadeId: criada.id,
             metadados: { usuarioAlvoId: usuario.id, papelNovo: data.papel },
         });
+        await mailService.notifyStudyPermissionGranted({
+            to: usuario.email,
+            nome: usuario.nome,
+            estudoId,
+            estudoNome: estudo.nome,
+            estudoSigla: estudo.sigla,
+            papel: data.papel,
+        });
         return criada;
     }
 
@@ -162,6 +171,14 @@ class PermissaoEstudoService extends BaseService {
                 papelNovo: data.papel,
             },
         });
+        await mailService.notifyStudyPermissionUpdated({
+            to: usuario.email,
+            nome: usuario.nome,
+            estudoId,
+            estudoNome: estudo.nome,
+            estudoSigla: estudo.sigla,
+            papel: data.papel,
+        });
         return atualizada;
     }
 
@@ -210,6 +227,12 @@ class PermissaoEstudoService extends BaseService {
                 usuarioAlvoId: usuarioId,
                 papelAnterior: permissao.papel,
             },
+        });
+        await mailService.notifyStudyPermissionRemoved({
+            to: usuario.email,
+            nome: usuario.nome,
+            estudoNome: estudo.nome,
+            estudoSigla: estudo.sigla,
         });
         return removida;
     }
