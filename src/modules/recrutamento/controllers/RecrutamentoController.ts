@@ -4,6 +4,7 @@ import { HttpStatus } from '../../../utils/http-status';
 import { sendSuccess } from '../../../utils/response';
 import {
   atualizarCandidatoSchema,
+  converterCandidatoSchema,
   inscricaoPublicaSchema,
   salvarFormularioRecrutamentoSchema,
 } from '../schemas/recrutamento.schema';
@@ -86,14 +87,21 @@ class RecrutamentoController {
   converterCandidato = async (req: Request, res: Response): Promise<Response> => {
     const estudoId = Number(req.params.estudoId);
     const candidatoId = Number(req.params.candidatoId);
+    const dados = converterCandidatoSchema.parse(req.body ?? {});
     const data = await this.recrutamentoService.converterEmParticipante(
       req.usuarioLogado.id,
       estudoId,
-      candidatoId
+      candidatoId,
+      dados
     );
     return sendSuccess(
       res,
-      { data, message: 'Candidato convertido em participante do estudo com sucesso!' },
+      {
+        data,
+        message: dados.participanteId
+          ? 'Candidato vinculado ao participante existente com sucesso!'
+          : 'Candidato convertido em participante do estudo com sucesso!',
+      },
       HttpStatus.CREATED
     );
   };

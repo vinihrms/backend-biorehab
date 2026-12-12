@@ -17,6 +17,7 @@ import {
 } from '../../modules/cegamento/schemas/cegamento.schema';
 import {
   atualizarCandidatoSchema,
+  converterCandidatoSchema,
   salvarFormularioRecrutamentoSchema,
 } from '../../modules/recrutamento/schemas/recrutamento.schema';
 
@@ -220,7 +221,16 @@ export const cegamentoAndRecrutamentoPaths: OpenApiPaths = {
     post: createOperation({
       tag: 'Recrutamento e Candidatos',
       summary: 'Converter candidato aprovado em participante vinculado ao estudo',
+      description:
+        'Opcionalmente recebe `participanteId` no corpo para vincular o candidato a um participante já cadastrado sem criar duplicata.',
       parameters: [estudoIdParam, candidatoIdParam],
+      requestBody: {
+        ...jsonBody(
+          converterCandidatoSchema,
+          'Opcional: informe participanteId para vincular a um cadastro já existente.'
+        ),
+        required: false,
+      },
       successStatus: '201',
       errors: [400, 403, 404, 409],
     }),

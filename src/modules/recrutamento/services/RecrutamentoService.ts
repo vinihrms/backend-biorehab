@@ -12,6 +12,7 @@ import { findStudyRecruitmentTeamEmails } from '../../mail/StudyRecipients';
 import {
   AtualizarCandidatoInput,
   CampoTriagem,
+  ConverterCandidatoInput,
   InscricaoPublicaInput,
   SalvarFormularioRecrutamentoInput,
 } from '../schemas/recrutamento.schema';
@@ -438,7 +439,12 @@ class RecrutamentoService extends BaseService {
     });
   }
 
-  async converterEmParticipante(userId: number, estudoId: number, candidatoId: number) {
+  async converterEmParticipante(
+    userId: number,
+    estudoId: number,
+    candidatoId: number,
+    data: ConverterCandidatoInput = {}
+  ) {
     const estudo = await this.studyAuthorization.estudoExiste(estudoId);
     await this.studyAuthorization.canLinkParticipant(userId, estudoId);
     await StudyStatusValidation.canCollectData(estudo);
@@ -459,45 +465,116 @@ class RecrutamentoService extends BaseService {
     }
 
     return prisma.$transaction(async (tx) => {
-      const participante = await tx.participante.create({
-        data: {
-          nome: candidato.nome,
-          telefone: candidato.telefone ?? null,
-          sexo: candidato.sexo,
-          nascimento: candidato.nascimento,
-        },
-      });
+      const vinculadoExistente = data.participanteId !== undefined;
+      let participanteId: number;
+      let participacaoExistente = false;
 
-      const ultima = await tx.participacaoEstudo.findFirst({
-        where: { estudoId },
-        orderBy: { id: 'desc' },
-        select: { codigo: true },
-      });
-
-      let proximoNumero = 1;
-      if (ultima?.codigo) {
-        const partes = ultima.codigo.split('-');
-        const num = partes[1] ? parseInt(partes[1], 10) : NaN;
-        if (Number.isFinite(num)) proximoNumero = num + 1;
+      if (data.participanteId !== undefined) {
+        const existente = await tx.participante.findFirst({
+          where: { id: data.participanteId, deletedAt: null },
+        });
+        if (!existente) {
+          throw new AppError(
+            'PARTICIPANTE_NOT_FOUND',
+            'Participante selecionado não encontrado.',
+            HttpStatus.NOT_FOUND
+          );
+        }
+        participanteId = existente.id;
+      } else {
+        const criado = await tx.participante.create({
+          data: {
+            nome: candidato.nome,
+            telefone: candidato.telefone ?? null,
+            sexo: candidato.sexo,
+            nascimento: candidato.nascimento,
+          },
+        });
+        participanteId = criado.id;
       }
-      const codigo = `${estudo.sigla}-${proximoNumero.toString().padStart(3, '0')}`;
 
-      const participacao = await tx.participacaoEstudo.create({
-        data: {
-          estudoId,
-          participanteId: participante.id,
-          codigo,
-          tcleVersao: candidato.tcleVersao ?? null,
-          tcleAceitoEm: candidato.tcleAceitoEm ?? null,
-        },
-        include: { participante: true },
-      });
+      const gerarProximoCodigo = async () => {
+        const todas = await tx.participacaoEstudo.findMany({
+          where: { estudoId },
+          select: { codigo: true },
+        });
+        const ocupados = new Set<string>();
+        let ultimoNumero = 0;
+        for (const p of todas) {
+          ocupados.add(p.codigo.toLowerCase());
+          const partes = p.codigo.split('-');
+          const num = partes[1] ? parseInt(partes[1], 10) : NaN;
+          if (Number.isFinite(num) && num > ultimoNumero) ultimoNumero = num;
+        }
+        let codigo: string;
+        do {
+          ultimoNumero += 1;
+          codigo = `${estudo.sigla}-${ultimoNumero.toString().padStart(3, '0')}`;
+        } while (ocupados.has(codigo.toLowerCase()));
+        return codigo;
+      };
+
+      const participacaoAtual = vinculadoExistente
+        ? await tx.participacaoEstudo.findUnique({
+            where: {
+              estudoId_participanteId: {
+                estudoId,
+                participanteId,
+              },
+            },
+            include: { participante: true },
+          })
+        : null;
+
+      let participacao;
+      if (participacaoAtual) {
+        if (participacaoAtual.tcleRevogadoEm !== null) {
+          throw new AppError(
+            'CONSENT_REVOKED',
+            'Este participante revogou o TCLE neste estudo e não pode ser vinculado novamente.',
+            HttpStatus.CONFLICT
+          );
+        }
+        participacaoExistente = participacaoAtual.deletedAt === null;
+        const deveRestaurar = participacaoAtual.deletedAt !== null;
+        const deveRegistrarTcle =
+          participacaoAtual.tcleAceitoEm === null && candidato.tcleAceitoEm !== null;
+
+        participacao =
+          deveRestaurar || deveRegistrarTcle
+            ? await tx.participacaoEstudo.update({
+                where: { id: participacaoAtual.id },
+                data: {
+                  ...(deveRestaurar ? { deletedAt: null } : {}),
+                  ...(deveRegistrarTcle
+                    ? {
+                        tcleVersao: candidato.tcleVersao ?? null,
+                        tcleAceitoEm: candidato.tcleAceitoEm ?? null,
+                      }
+                    : {}),
+                },
+                include: { participante: true },
+              })
+            : participacaoAtual;
+      } else {
+        const codigo = await gerarProximoCodigo();
+        participacao = await tx.participacaoEstudo.create({
+          data: {
+            estudoId,
+            participanteId,
+            codigo,
+            tcleVersao: candidato.tcleVersao ?? null,
+            tcleAceitoEm: candidato.tcleAceitoEm ?? null,
+          },
+          include: { participante: true },
+        });
+      }
 
       const candidatoAtualizado = await tx.candidatoEstudo.update({
         where: { id: candidatoId },
         data: {
           status: StatusCandidato.APROVADO,
-          participanteId: participante.id,
+          participanteId,
         },
       });
 
@@ -523,6 +600,8 @@ class RecrutamentoService extends BaseService {
           candidatoId,
           participacaoId: participacao.id,
           participacaoCodigo: participacao.codigo,
+          vinculadoExistente,
+          participacaoExistente,
         },
         client: tx,
       });

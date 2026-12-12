@@ -68,7 +68,15 @@ export const atualizarCandidatoSchema = z.object({
   notasContato: z.string().max(2000).nullable().optional(),
 });
 
+export const converterCandidatoSchema = z
+  .object({
+    participanteId: z.number().int().positive().optional(),
+  })
+  .optional()
+  .default({});
+
 export type CampoTriagem = z.infer<typeof campoTriagemSchema>;
 export type SalvarFormularioRecrutamentoInput = z.infer<typeof salvarFormularioRecrutamentoSchema>;
 export type InscricaoPublicaInput = z.infer<typeof inscricaoPublicaSchema>;
 export type AtualizarCandidatoInput = z.infer<typeof atualizarCandidatoSchema>;
+export type ConverterCandidatoInput = z.infer<typeof converterCandidatoSchema>;
