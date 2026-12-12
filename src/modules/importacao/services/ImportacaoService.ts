@@ -109,16 +109,28 @@ function normalizarNumero(val: unknown): number | null {
   return Number.isFinite(num) ? num : null;
 }
 
+const MAX_DECIMAL_ABS = 999_999.9999;
+const MAX_PARTICIPANTE_CODIGO_LEN = 20;
+const TRANSACTION_MAX_WAIT_MS = 15_000;
+const TRANSACTION_TIMEOUT_MS = 120_000;
+const BATCH_INSERT_CHUNK_SIZE = 500;
+
+function isValidMysqlDate(d: Date): boolean {
+  if (Number.isNaN(d.getTime())) return false;
+  const year = d.getUTCFullYear();
+  return year >= 1900 && year <= 2100;
+}
+
 function normalizarData(val: unknown): Date | null {
   if (valorVazio(val)) return null;
-  if (val instanceof Date && !Number.isNaN(val.getTime())) {
-    return val;
+  if (val instanceof Date) {
+    return isValidMysqlDate(val) ? val : null;
   }
-  if (typeof val === 'number' && val > 1000) {
+  if (typeof val === 'number' && val > 1000 && val < 2958466) {
     // Serial date do Excel (base 1899-12-30)
     const epoch = Date.UTC(1899, 11, 30);
     const d = new Date(epoch + Math.round(val) * 86400000);
-    return Number.isNaN(d.getTime()) ? null : d;
+    return isValidMysqlDate(d) ? d : null;
   }
   const str = String(val).trim();
   // DD/MM/YYYY ou DD-MM-YYYY
@@ -129,7 +141,12 @@ function normalizarData(val: unknown): Date | null {
     let ano = Number(brMatch[3]);
     if (ano < 100) ano += ano >= 30 ? 1900 : 2000;
     const d = new Date(Date.UTC(ano, mes - 1, dia));
-    if (d.getUTCFullYear() === ano && d.getUTCMonth() === mes - 1 && d.getUTCDate() === dia) {
+    if (
+      d.getUTCFullYear() === ano &&
+      d.getUTCMonth() === mes - 1 &&
+      d.getUTCDate() === dia &&
+      isValidMysqlDate(d)
+    ) {
       return d;
     }
   }
@@ -140,10 +157,17 @@ function normalizarData(val: unknown): Date | null {
     const mes = Number(isoMatch[2]);
     const dia = Number(isoMatch[3]);
     const d = new Date(Date.UTC(ano, mes - 1, dia));
-    if (!Number.isNaN(d.getTime())) return d;
+    if (
+      d.getUTCFullYear() === ano &&
+      d.getUTCMonth() === mes - 1 &&
+      d.getUTCDate() === dia &&
+      isValidMysqlDate(d)
+    ) {
+      return d;
+    }
   }
   const parsed = new Date(str);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
+  return isValidMysqlDate(parsed) ? parsed : null;
 }
 
 function normalizarSexo(val: unknown): Sexo | null {
@@ -468,6 +492,8 @@ class ImportacaoService extends BaseService {
 
     const tvPorId = new Map<number, { chave: string; id?: number; nome: string }>();
     const tvPorNome = new Map<string, { chave: string; id?: number; nome: string }>();
+    const novosTiposVisitaEfetivos: Array<{ nome: string; descricao?: string | null }> = [];
+    const novosTiposVisitaKeys = new Set<string>();
 
     for (const tv of tiposVisitaExistentes) {
       const def = { chave: `id:${tv.id}`, id: tv.id, nome: tv.nome };
@@ -478,8 +504,30 @@ class ImportacaoService extends BaseService {
       const key = normalizarTextoChave(ntv.nome);
       if (!tvPorNome.has(key)) {
         tvPorNome.set(key, { chave: `new:${ntv.nome}`, nome: ntv.nome });
+        if (!novosTiposVisitaKeys.has(key)) {
+          novosTiposVisitaKeys.add(key);
+          novosTiposVisitaEfetivos.push({
+            nome: ntv.nome,
+            descricao: ntv.descricao ?? null,
+          });
+        }
       }
     }
+
+    const registrarNovoTipoVisitaAuto = (nomeRaw: string) => {
+      const nomeLimpo = nomeRaw.trim();
+      if (!nomeLimpo || nomeLimpo.length > 100) return null;
+      const key = normalizarTextoChave(nomeLimpo);
+      const existente = tvPorNome.get(key);
+      if (existente) return existente;
+      const def = { chave: `new:${nomeLimpo}`, nome: nomeLimpo };
+      tvPorNome.set(key, def);
+      if (!novosTiposVisitaKeys.has(key)) {
+        novosTiposVisitaKeys.add(key);
+        novosTiposVisitaEfetivos.push({ nome: nomeLimpo, descricao: null });
+      }
+      return def;
+    };
 
     const resolverVar = (map: MapeamentoColunaInput): VarDef | null => {
       if (map.variavelId !== undefined) return varPorId.get(map.variavelId) ?? null;
@@ -546,6 +594,15 @@ class ImportacaoService extends BaseService {
           erros.push({ linha: numeroLinha, coluna, valor: rawVal, mensagem: 'Valor numérico inválido.' });
           return 'ERRO';
         }
+        if (Math.abs(num) > MAX_DECIMAL_ABS) {
+          erros.push({
+            linha: numeroLinha,
+            coluna,
+            valor: rawVal,
+            mensagem: 'Valor numérico fora do limite suportado (-999999,9999 a 999999,9999).',
+          });
+          return 'ERRO';
+        }
         return { variavelChave: varDef.chave, valorNum: num, valorText: null };
       }
 
@@ -553,6 +610,15 @@ class ImportacaoService extends BaseService {
         const num = normalizarNumero(rawVal);
         if (num === null || !Number.isInteger(num)) {
           erros.push({ linha: numeroLinha, coluna, valor: rawVal, mensagem: 'Valor inteiro inválido.' });
+          return 'ERRO';
+        }
+        if (Math.abs(num) > MAX_DECIMAL_ABS) {
+          erros.push({
+            linha: numeroLinha,
+            coluna,
+            valor: rawVal,
+            mensagem: 'Valor inteiro fora do limite suportado (-999999 a 999999).',
+          });
           return 'ERRO';
         }
         return { variavelChave: varDef.chave, valorNum: num, valorText: null };
@@ -635,6 +701,16 @@ class ImportacaoService extends BaseService {
         continue;
       }
 
+      if (codigo && codigo.length > MAX_PARTICIPANTE_CODIGO_LEN) {
+        erros.push({
+          linha: numeroLinha,
+          coluna: colCodigo ?? 'participante_codigo',
+          valor: codigo,
+          mensagem: `Código do participante excede o limite de ${MAX_PARTICIPANTE_CODIGO_LEN} caracteres.`,
+        });
+        linhaTemErro = true;
+      }
+
       const existente =
         (codigo ? partPorCodigo.get(codigo.toLowerCase()) : undefined) ??
         (nome ? partPorNome.get(normalizarTextoChave(nome)) : undefined);
@@ -700,17 +776,33 @@ class ImportacaoService extends BaseService {
 
       if (data.layout === 'long') {
         const tipoNomeRaw = colVisitaTipo ? row[colVisitaTipo] : undefined;
-        const tvDef =
+        let tvDef =
           !valorVazio(tipoNomeRaw)
             ? tvPorNome.get(normalizarTextoChave(String(tipoNomeRaw)))
             : resolverTv(data.tipoVisitaPadraoId, data.tipoVisitaPadraoNome);
 
+        if (!tvDef && !valorVazio(tipoNomeRaw) && data.permitirCriarEstrutura) {
+          tvDef = registrarNovoTipoVisitaAuto(String(tipoNomeRaw)) ?? undefined;
+        } else if (
+          !tvDef &&
+          valorVazio(tipoNomeRaw) &&
+          data.tipoVisitaPadraoNome &&
+          data.permitirCriarEstrutura
+        ) {
+          tvDef = registrarNovoTipoVisitaAuto(data.tipoVisitaPadraoNome) ?? undefined;
+        }
+
         if (!tvDef) {
+          const nomeInformado = !valorVazio(tipoNomeRaw) ? String(tipoNomeRaw).trim() : null;
           erros.push({
             linha: numeroLinha,
             coluna: colVisitaTipo ?? 'visita_tipo',
             valor: tipoNomeRaw ?? null,
-            mensagem: 'Tipo de visita não encontrado ou não informado.',
+            mensagem: nomeInformado
+              ? nomeInformado.length > 100
+                ? 'Nome do tipo de visita excede o limite de 100 caracteres.'
+                : `Tipo de visita "${nomeInformado}" não encontrado no estudo. Cadastre-o antes ou habilite "Permitir criar novas variáveis ou tipos de visita".`
+              : 'Tipo de visita não encontrado ou não informado.',
           });
           linhaTemErro = true;
         } else {
@@ -807,6 +899,7 @@ class ImportacaoService extends BaseService {
       sessao,
       aba,
       linhasNormalizadas,
+      novosTiposVisitaEfetivos,
       erros,
       resumo: {
         totalLinhasArquivo: aba.linhas.length,
@@ -817,7 +910,7 @@ class ImportacaoService extends BaseService {
         visitasEstimadas: totalVisitas,
         medicoesEstimadas: totalMedicoes,
         novasVariaveisCriar: data.novasVariaveis.length,
-        novosTiposVisitaCriar: data.novosTiposVisita.length,
+        novosTiposVisitaCriar: novosTiposVisitaEfetivos.length,
       },
     };
   }
@@ -851,217 +944,404 @@ class ImportacaoService extends BaseService {
       );
     }
 
-    const resultado = await prisma.$transaction(async (tx) => {
-      // 1. Criar novas variáveis e tipos de visita solicitados no mapeamento
-      const mapaVarChaveId = new Map<string, number>();
-      const varsAtuais = await tx.variavel.findMany({ where: { estudoId, deletedAt: null } });
-      let nextVarOrdem = varsAtuais.reduce((m, v) => Math.max(m, v.ordem), -1) + 1;
-      for (const v of varsAtuais) mapaVarChaveId.set(`id:${v.id}`, v.id);
+    const resultado = await prisma.$transaction(
+      async (tx) => {
+        // 1. Criar novas variáveis e tipos de visita solicitados no mapeamento
+        const mapaVarChaveId = new Map<string, number>();
+        const varsAtuais = await tx.variavel.findMany({ where: { estudoId, deletedAt: null } });
+        const varAtualPorNome = new Map(
+          varsAtuais.map((v) => [normalizarTextoChave(v.nome), v.id])
+        );
+        let nextVarOrdem = varsAtuais.reduce((m, v) => Math.max(m, v.ordem), -1) + 1;
+        for (const v of varsAtuais) mapaVarChaveId.set(`id:${v.id}`, v.id);
 
-      for (const nv of data.novasVariaveis) {
-        const criada = await tx.variavel.create({
-          data: {
-            estudoId,
-            nome: nv.nome,
-            unidade: nv.unidade ?? null,
-            dataType: nv.dataType,
-            allowMultiple: nv.dataType === DataType.choice ? nv.allowMultiple : false,
-            options: nv.dataType === DataType.choice ? serializeVariableOptions(nv.options) : null,
-            ordem: nextVarOrdem++,
-          },
-        });
-        mapaVarChaveId.set(`new:${nv.nome}`, criada.id);
-      }
-
-      const mapaTvChaveId = new Map<string, number>();
-      const tvsAtuais = await tx.tipoVisita.findMany({ where: { estudoId, deletedAt: null } });
-      let nextTvOrdem = tvsAtuais.reduce((m, t) => Math.max(m, t.ordem), -1) + 1;
-      for (const t of tvsAtuais) mapaTvChaveId.set(`id:${t.id}`, t.id);
-
-      for (const ntv of data.novosTiposVisita) {
-        const criado = await tx.tipoVisita.create({
-          data: {
-            estudoId,
-            nome: ntv.nome,
-            descricao: ntv.descricao ?? null,
-            ordem: nextTvOrdem++,
-          },
-        });
-        mapaTvChaveId.set(`new:${ntv.nome}`, criado.id);
-      }
-
-      // 2. Cache de participações existentes
-      const participacoesExistentes = await tx.participacaoEstudo.findMany({
-        where: { estudoId, deletedAt: null },
-        include: { participante: true },
-      });
-
-      const partPorCodigo = new Map(
-        participacoesExistentes.map((p) => [p.codigo.toLowerCase(), p])
-      );
-      const partPorNome = new Map(
-        participacoesExistentes
-          .filter((p) => p.participante !== null)
-          .map((p) => [normalizarTextoChave(p.participante!.nome), p])
-      );
-
-      let ultimoNumeroCodigo = 0;
-      const todasParticipacoes = await tx.participacaoEstudo.findMany({
-        where: { estudoId },
-        select: { codigo: true },
-      });
-      for (const p of todasParticipacoes) {
-        const parts = p.codigo.split('-');
-        const n = parts[1] ? parseInt(parts[1], 10) : NaN;
-        if (Number.isFinite(n) && n > ultimoNumeroCodigo) ultimoNumeroCodigo = n;
-      }
-
-      let participantesCriados = 0;
-      let visitasCriadas = 0;
-      let medicoesCriadas = 0;
-      const visitasAfetadas = new Set<number>();
-      const createdByLabel = `${sim.access.usuario.nome} (Importação)`;
-
-      for (const linha of sim.linhasNormalizadas) {
-        let participacao =
-          (linha.participante.codigo
-            ? partPorCodigo.get(linha.participante.codigo.toLowerCase())
-            : undefined) ??
-          (linha.participante.nome
-            ? partPorNome.get(normalizarTextoChave(linha.participante.nome))
-            : undefined);
-
-        if (!participacao) {
-          const participante = await tx.participante.create({
-            data: {
-              nome: linha.participante.nome ?? linha.participante.codigo ?? 'Sem Nome',
-              telefone: linha.participante.telefone ?? null,
-              sexo: linha.participante.sexo ?? Sexo.OUTRO,
-              nascimento: linha.participante.nascimento ?? new Date(Date.UTC(1900, 0, 1)),
-            },
-          });
-
-          let codigoFinal = linha.participante.codigo;
-          if (!codigoFinal || partPorCodigo.has(codigoFinal.toLowerCase())) {
-            ultimoNumeroCodigo += 1;
-            codigoFinal = `${sim.estudo.sigla}-${ultimoNumeroCodigo.toString().padStart(3, '0')}`;
+        for (const nv of data.novasVariaveis) {
+          const nomeKey = normalizarTextoChave(nv.nome);
+          const existenteId = varAtualPorNome.get(nomeKey);
+          if (existenteId !== undefined) {
+            mapaVarChaveId.set(`new:${nv.nome}`, existenteId);
+            continue;
           }
-
-          participacao = await tx.participacaoEstudo.create({
+          const criada = await tx.variavel.create({
             data: {
               estudoId,
-              participanteId: participante.id,
-              codigo: codigoFinal,
+              nome: nv.nome,
+              unidade: nv.unidade ?? null,
+              dataType: nv.dataType,
+              allowMultiple: nv.dataType === DataType.choice ? nv.allowMultiple : false,
+              options:
+                nv.dataType === DataType.choice ? serializeVariableOptions(nv.options) : null,
+              ordem: nextVarOrdem++,
             },
-            include: { participante: true },
           });
-
-          partPorCodigo.set(participacao.codigo.toLowerCase(), participacao);
-          partPorNome.set(normalizarTextoChave(participante.nome), participacao);
-          participantesCriados += 1;
-        } else if (participacao.tcleRevogadoEm !== null) {
-          throw new AppError(
-            'CONSENT_REVOKED',
-            `O participante ${participacao.codigo} revogou o TCLE; remova suas linhas da planilha para importar.`,
-            HttpStatus.CONFLICT
-          );
+          varAtualPorNome.set(nomeKey, criada.id);
+          mapaVarChaveId.set(`new:${nv.nome}`, criada.id);
         }
 
-        for (const visitaData of linha.visitas) {
-          const tipoVisitaId = mapaTvChaveId.get(visitaData.tipoVisitaChave);
-          if (!tipoVisitaId) continue;
+        const mapaTvChaveId = new Map<string, number>();
+        const tvsAtuais = await tx.tipoVisita.findMany({ where: { estudoId, deletedAt: null } });
+        const tvAtualPorNome = new Map(
+          tvsAtuais.map((t) => [normalizarTextoChave(t.nome), t.id])
+        );
+        let nextTvOrdem = tvsAtuais.reduce((m, t) => Math.max(m, t.ordem), -1) + 1;
+        for (const t of tvsAtuais) mapaTvChaveId.set(`id:${t.id}`, t.id);
 
-          let visita = await tx.visita.findUnique({
-            where: {
-              participacaoEstudoId_tipoVisitaId: {
-                participacaoEstudoId: participacao.id,
-                tipoVisitaId,
-              },
+        for (const ntv of sim.novosTiposVisitaEfetivos) {
+          const nomeKey = normalizarTextoChave(ntv.nome);
+          const existenteId = tvAtualPorNome.get(nomeKey);
+          if (existenteId !== undefined) {
+            mapaTvChaveId.set(`new:${ntv.nome}`, existenteId);
+            continue;
+          }
+          const criado = await tx.tipoVisita.create({
+            data: {
+              estudoId,
+              nome: ntv.nome,
+              descricao: ntv.descricao ?? null,
+              ordem: nextTvOrdem++,
             },
           });
+          tvAtualPorNome.set(nomeKey, criado.id);
+          mapaTvChaveId.set(`new:${ntv.nome}`, criado.id);
+        }
 
-          if (!visita) {
-            visita = await tx.visita.create({
+        // 2. Cache de participações existentes e códigos ocupados (inclusive soft-deleted)
+        const participacoesExistentes = await tx.participacaoEstudo.findMany({
+          where: { estudoId, deletedAt: null },
+          include: { participante: true },
+        });
+        const todasParticipacoes = await tx.participacaoEstudo.findMany({
+          where: { estudoId },
+          select: { codigo: true },
+        });
+        const visitasExistentes = await tx.visita.findMany({
+          where: { participacaoEstudo: { estudoId } },
+          select: {
+            id: true,
+            participacaoEstudoId: true,
+            tipoVisitaId: true,
+            data: true,
+            deletedAt: true,
+          },
+        });
+
+        const partPorCodigo = new Map(
+          participacoesExistentes.map((p) => [p.codigo.toLowerCase(), p])
+        );
+        const partPorNome = new Map(
+          participacoesExistentes
+            .filter((p) => p.participante !== null)
+            .map((p) => [normalizarTextoChave(p.participante!.nome), p])
+        );
+
+        const codigosOcupados = new Set<string>();
+        let ultimoNumeroCodigo = 0;
+        for (const p of todasParticipacoes) {
+          codigosOcupados.add(p.codigo.toLowerCase());
+          const parts = p.codigo.split('-');
+          const n = parts[1] ? parseInt(parts[1], 10) : NaN;
+          if (Number.isFinite(n) && n > ultimoNumeroCodigo) ultimoNumeroCodigo = n;
+        }
+
+        const visitaPorChave = new Map<
+          string,
+          { id: number; participacaoEstudoId: number; tipoVisitaId: number; deletedAt: Date | null }
+        >();
+        for (const v of visitasExistentes) {
+          visitaPorChave.set(`${v.participacaoEstudoId}:${v.tipoVisitaId}`, v);
+        }
+
+        let participantesCriados = 0;
+        let visitasCriadas = 0;
+        let medicoesCriadas = 0;
+        const createdByLabel = `${sim.access.usuario.nome} (Importação)`.slice(0, 150);
+        const createdById = sim.access.usuario.id;
+
+        // 3. Resolver/criar participantes e agrupar visitas + medições em memória
+        type VisitaPlanejada = {
+          participacaoEstudoId: number;
+          tipoVisitaId: number;
+          data: Date;
+        };
+        type MedicaoPlanejada = {
+          visitaChave: string;
+          variavelId: number;
+          valorNum: number | null;
+          valorText: string | null;
+        };
+
+        const novasVisitasPorChave = new Map<string, VisitaPlanejada>();
+        const visitasRestaurar = new Map<number, Date>();
+        const medicoesPlanejadas: MedicaoPlanejada[] = [];
+        const chavesVisitasAfetadas = new Set<string>();
+
+        for (const linha of sim.linhasNormalizadas) {
+          let participacao =
+            (linha.participante.codigo
+              ? partPorCodigo.get(linha.participante.codigo.toLowerCase())
+              : undefined) ??
+            (linha.participante.nome
+              ? partPorNome.get(normalizarTextoChave(linha.participante.nome))
+              : undefined);
+
+          if (!participacao) {
+            let codigoFinal = linha.participante.codigo;
+            if (!codigoFinal || codigosOcupados.has(codigoFinal.toLowerCase())) {
+              do {
+                ultimoNumeroCodigo += 1;
+                codigoFinal = `${sim.estudo.sigla}-${ultimoNumeroCodigo.toString().padStart(3, '0')}`;
+              } while (codigosOcupados.has(codigoFinal.toLowerCase()));
+            }
+
+            participacao = await tx.participacaoEstudo.create({
               data: {
-                participacaoEstudoId: participacao.id,
-                tipoVisitaId,
-                data: visitaData.data,
-                createdBy: createdByLabel,
+                estudo: { connect: { id: estudoId } },
+                codigo: codigoFinal,
+                participante: {
+                  create: {
+                    nome: linha.participante.nome ?? linha.participante.codigo ?? 'Sem Nome',
+                    telefone: linha.participante.telefone ?? null,
+                    sexo: linha.participante.sexo ?? Sexo.OUTRO,
+                    nascimento: linha.participante.nascimento ?? new Date(Date.UTC(1900, 0, 1)),
+                  },
+                },
               },
+              include: { participante: true },
             });
-            visitasCriadas += 1;
-          } else if (visita.deletedAt !== null && data.politicaConflito === 'atualizar') {
-            visita = await tx.visita.update({
-              where: { id: visita.id },
-              data: { deletedAt: null, data: visitaData.data },
-            });
+
+            codigosOcupados.add(participacao.codigo.toLowerCase());
+            partPorCodigo.set(participacao.codigo.toLowerCase(), participacao);
+            if (participacao.participante) {
+              partPorNome.set(normalizarTextoChave(participacao.participante.nome), participacao);
+            }
+            participantesCriados += 1;
+          } else if (participacao.tcleRevogadoEm !== null) {
+            throw new AppError(
+              'CONSENT_REVOKED',
+              `O participante ${participacao.codigo} revogou o TCLE; remova suas linhas da planilha para importar.`,
+              HttpStatus.CONFLICT
+            );
           }
 
-          visitasAfetadas.add(visita.id);
+          for (const visitaData of linha.visitas) {
+            const tipoVisitaId = mapaTvChaveId.get(visitaData.tipoVisitaChave);
+            if (!tipoVisitaId) continue;
 
-          for (const med of visitaData.medicoes) {
-            const variavelId = mapaVarChaveId.get(med.variavelChave);
-            if (!variavelId) continue;
+            const visitaChave = `${participacao.id}:${tipoVisitaId}`;
+            const visitaExistente = visitaPorChave.get(visitaChave);
 
-            const medExistente = await tx.medicao.findFirst({
-              where: { visitaId: visita.id, variavelId },
-            });
+            if (!visitaExistente) {
+              if (!novasVisitasPorChave.has(visitaChave)) {
+                novasVisitasPorChave.set(visitaChave, {
+                  participacaoEstudoId: participacao.id,
+                  tipoVisitaId,
+                  data: visitaData.data,
+                });
+              }
+            } else if (visitaExistente.deletedAt !== null && data.politicaConflito === 'atualizar') {
+              visitasRestaurar.set(visitaExistente.id, visitaData.data);
+            }
 
-            if (!medExistente) {
-              await tx.medicao.create({
-                data: {
-                  visitaId: visita.id,
-                  variavelId,
-                  valorNum: med.valorNum,
-                  valorText: med.valorText,
-                  createdBy: createdByLabel,
-                },
+            chavesVisitasAfetadas.add(visitaChave);
+
+            for (const med of visitaData.medicoes) {
+              const variavelId = mapaVarChaveId.get(med.variavelChave);
+              if (!variavelId) continue;
+              medicoesPlanejadas.push({
+                visitaChave,
+                variavelId,
+                valorNum: med.valorNum,
+                valorText: med.valorText,
               });
-              medicoesCriadas += 1;
-            } else if (data.politicaConflito === 'atualizar') {
-              await tx.medicao.update({
-                where: { id: medExistente.id },
-                data: {
-                  valorNum: med.valorNum,
-                  valorText: med.valorText,
-                  deletedAt: null,
-                },
-              });
-              medicoesCriadas += 1;
             }
           }
         }
+
+        // 4. Persistir novas visitas em lote (elimina N+1 de findUnique + create)
+        const novasVisitasLista = Array.from(novasVisitasPorChave.values());
+        if (novasVisitasLista.length > 0) {
+          for (let i = 0; i < novasVisitasLista.length; i += BATCH_INSERT_CHUNK_SIZE) {
+            const chunk = novasVisitasLista.slice(i, i + BATCH_INSERT_CHUNK_SIZE);
+            const res = await tx.visita.createMany({
+              data: chunk.map((v) => ({
+                participacaoEstudoId: v.participacaoEstudoId,
+                tipoVisitaId: v.tipoVisitaId,
+                data: v.data,
+                createdBy: createdByLabel,
+                createdById,
+              })),
+              skipDuplicates: true,
+            });
+            visitasCriadas += res.count;
+          }
+
+          const participacoesComNovasVisitas = Array.from(
+            new Set(novasVisitasLista.map((v) => v.participacaoEstudoId))
+          );
+          const visitasRecemCriadas = await tx.visita.findMany({
+            where: { participacaoEstudoId: { in: participacoesComNovasVisitas } },
+            select: {
+              id: true,
+              participacaoEstudoId: true,
+              tipoVisitaId: true,
+              deletedAt: true,
+            },
+          });
+          for (const v of visitasRecemCriadas) {
+            visitaPorChave.set(`${v.participacaoEstudoId}:${v.tipoVisitaId}`, v);
+          }
+        }
+
+        for (const [visitaId, novaData] of visitasRestaurar.entries()) {
+          await tx.visita.update({
+            where: { id: visitaId },
+            data: { deletedAt: null, data: novaData },
+          });
+        }
+
+        // 5. Carregar medições existentes das visitas pré-existentes afetadas e persistir em lote
+        const visitasExistentesIds = new Set(visitasExistentes.map((v) => v.id));
+        const visitasAfetadasIds = Array.from(chavesVisitasAfetadas)
+          .map((chave) => visitaPorChave.get(chave)?.id)
+          .filter((id): id is number => id !== undefined);
+        const visitasPreExistentesAfetadasIds = visitasAfetadasIds.filter((id) =>
+          visitasExistentesIds.has(id)
+        );
+
+        const medExistentePorChave = new Map<string, number>();
+        if (visitasPreExistentesAfetadasIds.length > 0 && medicoesPlanejadas.length > 0) {
+          for (
+            let i = 0;
+            i < visitasPreExistentesAfetadasIds.length;
+            i += BATCH_INSERT_CHUNK_SIZE
+          ) {
+            const chunkIds = visitasPreExistentesAfetadasIds.slice(
+              i,
+              i + BATCH_INSERT_CHUNK_SIZE
+            );
+            const medicoesAtuais = await tx.medicao.findMany({
+              where: { visitaId: { in: chunkIds } },
+              select: { id: true, visitaId: true, variavelId: true },
+            });
+            for (const m of medicoesAtuais) {
+              const key = `${m.visitaId}:${m.variavelId}`;
+              if (!medExistentePorChave.has(key)) {
+                medExistentePorChave.set(key, m.id);
+              }
+            }
+          }
+        }
+
+        const novasMedicoesPorChave = new Map<
+          string,
+          {
+            visitaId: number;
+            variavelId: number;
+            valorNum: number | null;
+            valorText: string | null;
+          }
+        >();
+        const medicoesAtualizarPorId = new Map<
+          number,
+          { valorNum: number | null; valorText: string | null }
+        >();
+
+        for (const med of medicoesPlanejadas) {
+          const visita = visitaPorChave.get(med.visitaChave);
+          if (!visita) continue;
+
+          const medKey = `${visita.id}:${med.variavelId}`;
+          const existingId = medExistentePorChave.get(medKey);
+
+          if (existingId === undefined) {
+            if (
+              !novasMedicoesPorChave.has(medKey) ||
+              data.politicaConflito === 'atualizar'
+            ) {
+              novasMedicoesPorChave.set(medKey, {
+                visitaId: visita.id,
+                variavelId: med.variavelId,
+                valorNum: med.valorNum,
+                valorText: med.valorText,
+              });
+            }
+          } else if (data.politicaConflito === 'atualizar') {
+            medicoesAtualizarPorId.set(existingId, {
+              valorNum: med.valorNum,
+              valorText: med.valorText,
+            });
+          }
+        }
+
+        const novasMedicoesLista = Array.from(novasMedicoesPorChave.values());
+        if (novasMedicoesLista.length > 0) {
+          for (let i = 0; i < novasMedicoesLista.length; i += BATCH_INSERT_CHUNK_SIZE) {
+            const chunk = novasMedicoesLista.slice(i, i + BATCH_INSERT_CHUNK_SIZE);
+            const res = await tx.medicao.createMany({
+              data: chunk.map((m) => ({
+                visitaId: m.visitaId,
+                variavelId: m.variavelId,
+                valorNum: m.valorNum,
+                valorText: m.valorText,
+                createdBy: createdByLabel,
+                createdById,
+              })),
+            });
+            medicoesCriadas += res.count;
+          }
+        }
+
+        for (const [medicaoId, valores] of medicoesAtualizarPorId.entries()) {
+          await tx.medicao.update({
+            where: { id: medicaoId },
+            data: {
+              valorNum: valores.valorNum,
+              valorText: valores.valorText,
+              deletedAt: null,
+            },
+          });
+          medicoesCriadas += 1;
+        }
+
+        // 6. Recalcular variáveis calculadas somente quando o estudo possuir fórmulas
+        const temVariavelCalculada = varsAtuais.some(
+          (v) => v.dataType === DataType.calculated
+        );
+        if (temVariavelCalculada) {
+          for (const visitaId of visitasAfetadasIds) {
+            await FormulaEvaluationService.recalcularVisita(visitaId, tx);
+          }
+        }
+
+        // 7. Registrar auditoria
+        const log = await tx.importacaoLog.create({
+          data: {
+            estudoId,
+            usuarioId: sim.access.usuario.id,
+            usuarioNome: sim.access.usuario.nome.slice(0, 150),
+            nomeArquivo: sim.sessao.nomeArquivo.slice(0, 255),
+            layout: data.layout,
+            participantesCriados,
+            visitasCriadas,
+            medicoesCriadas,
+            linhasIgnoradas: sim.aba.linhas.length - sim.linhasNormalizadas.length,
+            resumo: {
+              errosIgnorados: sim.erros.slice(0, 50).map((e) => ({
+                linha: e.linha,
+                coluna: e.coluna,
+                mensagem: e.mensagem,
+              })),
+            } as unknown as Prisma.InputJsonValue,
+          },
+        });
+
+        return log;
+      },
+      {
+        maxWait: TRANSACTION_MAX_WAIT_MS,
+        timeout: TRANSACTION_TIMEOUT_MS,
       }
-
-      // 3. Recalcular variáveis calculadas para todas as visitas tocadas
-      for (const visitaId of visitasAfetadas) {
-        await FormulaEvaluationService.recalcularVisita(visitaId, tx);
-      }
-
-      // 4. Registrar auditoria
-      const log = await tx.importacaoLog.create({
-        data: {
-          estudoId,
-          usuarioId: sim.access.usuario.id,
-          usuarioNome: sim.access.usuario.nome,
-          nomeArquivo: sim.sessao.nomeArquivo,
-          layout: data.layout,
-          participantesCriados,
-          visitasCriadas,
-          medicoesCriadas,
-          linhasIgnoradas: sim.aba.linhas.length - sim.linhasNormalizadas.length,
-          resumo: {
-            errosIgnorados: sim.erros.slice(0, 50).map((e) => ({
-              linha: e.linha,
-              coluna: e.coluna,
-              mensagem: e.mensagem,
-            })),
-          } as unknown as Prisma.InputJsonValue,
-        },
-      });
-
-      return log;
-    });
+    );
 
     sessoesEmMemoria.delete(data.sessionId);
     return resultado;

@@ -343,7 +343,10 @@ export class FormulaEvaluationService {
         const raw = expr.evaluate(scope);
         if (typeof raw === 'number' && Number.isFinite(raw)) {
           const casas = Math.min(4, Math.max(0, variavel.casasDecimais ?? 2));
-          resultado = Number(raw.toFixed(casas));
+          const rounded = Number(raw.toFixed(casas));
+          if (Math.abs(rounded) <= 999_999.9999) {
+            resultado = rounded;
+          }
         }
       } catch {
         resultado = null;
