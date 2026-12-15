@@ -2,6 +2,10 @@ import { Papel, StatusEstudo } from '@prisma/client';
 import { AppError } from '../../../errors/app-error';
 import { BaseService } from '../../../services/base.service';
 import { HttpStatus } from '../../../utils/http-status';
+import {
+  calcularJanelaVisita,
+  resolverDataAncoraParticipante,
+} from '../../../utils/quality-rules';
 import UsuarioRepository from '../../usuarios/repositories/UsuarioRepository';
 import DashboardRepository, { AccessibleStudyRow } from '../repositories/DashboardRepository';
 
@@ -83,6 +87,9 @@ class DashboardService extends BaseService {
     }
 
     const planningManagedStudyIds = planningManagedStudies.map((e) => e.id);
+    const runningStudyIds = estudos
+      .filter((e) => e.status === StatusEstudo.EM_ANDAMENTO)
+      .map((e) => e.id);
     const sevenDaysAgo = new Date(Date.now() - SEVEN_DAYS_MS);
 
     const canWriteParticipants = isAdmin || usuario.canCreateStudy || writableStudyIds.length > 0;
@@ -92,6 +99,7 @@ class DashboardService extends BaseService {
       canWriteParticipants,
       writableStudyIds,
       studyIds,
+      runningStudyIds,
       linkableStudyIds,
       planningManagedStudyIds,
       sevenDaysAgo,
@@ -151,6 +159,42 @@ class DashboardService extends BaseService {
       tipoVisitaNome: visita.tipoVisita.nome,
     }));
 
+    const hoje = new Date();
+    const retornosPendentes = (metrics.agendaEstudosRaw ?? [])
+      .map((estudo) => {
+        let atrasados = 0;
+        let naJanela = 0;
+
+        for (const part of estudo.participacoes) {
+          const visitaPorTipoId = new Map(part.visitas.map((v) => [v.tipoVisitaId, v]));
+          const ancora = resolverDataAncoraParticipante(estudo.tipoVisitas, visitaPorTipoId);
+          if (!ancora) continue;
+
+          for (const tv of estudo.tipoVisitas) {
+            if (visitaPorTipoId.has(tv.id)) continue;
+            const janela = calcularJanelaVisita({
+              tipoVisita: tv,
+              ancora,
+              dataRealizada: null,
+              hoje,
+            });
+            if (janela.statusJanela === 'ATRASADA') atrasados += 1;
+            else if (janela.statusJanela === 'NA_JANELA') naJanela += 1;
+          }
+        }
+
+        if (atrasados === 0 && naJanela === 0) return null;
+        return {
+          estudoId: estudo.id,
+          sigla: estudo.sigla,
+          nome: estudo.nome,
+          atrasados,
+          naJanela,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null)
+      .sort((a, b) => b.atrasados - a.atrasados || b.naJanela - a.naJanela || a.nome.localeCompare(b.nome));
+
     return {
       contadores: {
         estudosTotal: estudos.length,
@@ -165,6 +209,7 @@ class DashboardService extends BaseService {
         candidatosPorEstudo,
         estudosProntosParaRevelacao,
         estudosPlanejamentoIncompletos,
+        retornosPendentes,
       },
       atividadeRecente: {
         ultimasVisitas,

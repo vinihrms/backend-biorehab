@@ -4,6 +4,7 @@ import { HttpStatus } from '../../../utils/http-status';
 import { sendSuccess } from '../../../utils/response';
 import EstudoService from '../services/EstudoService';
 import studyAnonymizationService from '../services/StudyAnonymizationService';
+import studyFollowupService from '../services/StudyFollowupService';
 import {
   anonimizarEstudoSchema,
   atualizarEstudoSchema,
@@ -124,6 +125,20 @@ class EstudoController {
       {
         data: resultado,
         message: 'Estudo anonimizado irreversivelmente com sucesso!',
+      },
+      HttpStatus.OK
+    );
+  };
+
+  acompanhamento = async (req: Request, res: Response): Promise<Response> => {
+    const estudoId = Number(req.params.estudoId);
+    const data = await studyFollowupService.obterAcompanhamento(req.usuarioLogado.id, estudoId);
+
+    return sendSuccess(
+      res,
+      {
+        data,
+        message: 'Painel de acompanhamento e completude consultado com sucesso!',
       },
       HttpStatus.OK
     );

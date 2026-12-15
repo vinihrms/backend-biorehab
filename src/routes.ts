@@ -177,6 +177,7 @@ routes.patch('/api/estudos/:estudoId', autenticacaoMiddleware, asyncHandler(estu
 routes.delete('/api/estudos/:estudoId', autenticacaoMiddleware, asyncHandler(estudoController.deletar));
 routes.patch('/api/estudos/:estudoId/restaurar', autenticacaoMiddleware, asyncHandler(estudoController.restaurar));
 routes.post('/api/estudos/:estudoId/anonimizar', autenticacaoMiddleware, asyncHandler(estudoController.anonimizar));
+routes.get('/api/estudos/:estudoId/acompanhamento', autenticacaoMiddleware, asyncHandler(estudoController.acompanhamento));
 
 // ============================================================================
 // AUDITORIA E INTEGRIDADE DO ESTUDO
@@ -486,6 +487,12 @@ routes.post(
   asyncHandler(ImportacaoController.confirmar)
 );
 routes.get(
+  '/api/estudos/:estudoId/importacao/modelo',
+  autenticacaoMiddleware,
+  heavyOperationRateLimiter,
+  asyncHandler(ImportacaoController.baixarModelo)
+);
+routes.get(
   '/api/estudos/:estudoId/importacao/logs',
   autenticacaoMiddleware,
   asyncHandler(ImportacaoController.listarLogs)
@@ -543,6 +550,11 @@ routes.patch(
   '/api/participacoes/:participacaoId/visitas/:visitaId',
   autenticacaoMiddleware,
   asyncHandler(VisitaController.atualizar)
+);
+routes.patch(
+  '/api/participacoes/:participacaoId/visitas/:visitaId/status',
+  autenticacaoMiddleware,
+  asyncHandler(VisitaController.atualizarStatus)
 );
 routes.delete(
   '/api/participacoes/:participacaoId/visitas/:visitaId',

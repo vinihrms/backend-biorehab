@@ -297,6 +297,10 @@ class CatalogoService extends BaseService {
             dataType: item.dataType,
             allowMultiple: item.allowMultiple,
             options: item.options,
+            obrigatoria: false,
+            valorMin: null,
+            valorMax: null,
+            bloqueioLimite: false,
           },
           estudoId,
           proximaOrdem++,
@@ -343,6 +347,10 @@ class CatalogoService extends BaseService {
             dataType: orig.dataType,
             allowMultiple: orig.allowMultiple,
             options: orig.options,
+            obrigatoria: orig.obrigatoria,
+            valorMin: orig.valorMin !== null ? Number(orig.valorMin) : null,
+            valorMax: orig.valorMax !== null ? Number(orig.valorMax) : null,
+            bloqueioLimite: orig.bloqueioLimite,
           },
           estudoId,
           proximaOrdem++,
@@ -418,7 +426,12 @@ class CatalogoService extends BaseService {
 
         const criado = await this.tiposVisitaRepository.criar(
           estudoId,
-          { nome: orig.nome, descricao: orig.descricao },
+          {
+            nome: orig.nome,
+            descricao: orig.descricao,
+            diaAlvo: orig.diaAlvo,
+            toleranciaDias: orig.toleranciaDias,
+          },
           proximaOrdem++,
           orig.catalogoTipoVisitaId
         );

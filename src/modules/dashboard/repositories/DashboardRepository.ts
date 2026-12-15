@@ -16,6 +16,7 @@ type DashboardAggregateParams = {
   canWriteParticipants: boolean;
   writableStudyIds: number[];
   studyIds: number[];
+  runningStudyIds: number[];
   linkableStudyIds: number[];
   planningManagedStudyIds: number[];
   sevenDaysAgo: Date;
@@ -77,6 +78,7 @@ class DashboardRepository extends BaseRepository {
       canWriteParticipants,
       writableStudyIds,
       studyIds,
+      runningStudyIds,
       linkableStudyIds,
       planningManagedStudyIds,
       sevenDaysAgo,
@@ -99,6 +101,7 @@ class DashboardRepository extends BaseRepository {
       variaveisAgrupadas,
       tiposVisitaAgrupados,
       ultimasVisitasRaw,
+      agendaEstudosRaw,
     ] = await Promise.all([
       isAdmin
         ? this.prisma.participante.count({
@@ -221,6 +224,54 @@ class DashboardRepository extends BaseRepository {
             },
           })
         : Promise.resolve([]),
+      runningStudyIds.length > 0
+        ? this.prisma.estudo.findMany({
+            where: {
+              id: { in: runningStudyIds },
+              deletedAt: null,
+              tipoVisitas: {
+                some: {
+                  deletedAt: null,
+                  diaAlvo: { not: null },
+                },
+              },
+            },
+            select: {
+              id: true,
+              sigla: true,
+              nome: true,
+              tipoVisitas: {
+                where: { deletedAt: null },
+                orderBy: [{ ordem: 'asc' }, { id: 'asc' }],
+                select: {
+                  id: true,
+                  ordem: true,
+                  diaAlvo: true,
+                  toleranciaDias: true,
+                },
+              },
+              participacoes: {
+                where: {
+                  deletedAt: null,
+                  tcleRevogadoEm: null,
+                  anonimizadoEm: null,
+                  participanteId: { not: null },
+                  participante: { deletedAt: null },
+                },
+                select: {
+                  id: true,
+                  visitas: {
+                    where: { deletedAt: null },
+                    select: {
+                      tipoVisitaId: true,
+                      data: true,
+                    },
+                  },
+                },
+              },
+            },
+          })
+        : Promise.resolve([]),
     ]);
 
     return {
@@ -232,6 +283,7 @@ class DashboardRepository extends BaseRepository {
       variaveisAgrupadas,
       tiposVisitaAgrupados,
       ultimasVisitasRaw,
+      agendaEstudosRaw,
     };
   }
 }

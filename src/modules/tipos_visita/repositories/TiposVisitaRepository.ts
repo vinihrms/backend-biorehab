@@ -34,6 +34,11 @@ class TiposVisitaRepository extends BaseRepository {
         nome: data.nome,
         descricao: data.descricao ?? null,
         ordem: ordemFinal,
+        diaAlvo: data.diaAlvo ?? null,
+        toleranciaDias:
+          data.diaAlvo !== null && data.diaAlvo !== undefined
+            ? (data.toleranciaDias ?? 0)
+            : null,
         catalogoTipoVisitaId: catalogoTipoVisitaId ?? null,
         estudoId,
       },
@@ -52,6 +57,15 @@ class TiposVisitaRepository extends BaseRepository {
     if (data.nome !== undefined) updateData.nome = data.nome;
     if (data.descricao !== undefined) updateData.descricao = data.descricao ?? null;
     if (data.ordem !== undefined) updateData.ordem = data.ordem;
+    if (data.diaAlvo !== undefined) {
+      updateData.diaAlvo = data.diaAlvo ?? null;
+      if (data.diaAlvo === null && data.toleranciaDias === undefined) {
+        updateData.toleranciaDias = null;
+      }
+    }
+    if (data.toleranciaDias !== undefined) {
+      updateData.toleranciaDias = data.toleranciaDias ?? null;
+    }
 
     return this.prisma.tipoVisita.update({
       where: { id: tipoVisitaId },

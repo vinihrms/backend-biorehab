@@ -49,6 +49,19 @@ class VariavelRepository extends BaseRepository {
         formula: data.dataType === 'calculated' ? (data.formula?.trim() ?? null) : null,
         casasDecimais:
           data.dataType === 'calculated' ? (data.casasDecimais ?? 2) : null,
+        obrigatoria: data.dataType === 'calculated' ? false : (data.obrigatoria ?? false),
+        valorMin:
+          data.dataType === 'numeric' || data.dataType === 'integer'
+            ? (data.valorMin ?? null)
+            : null,
+        valorMax:
+          data.dataType === 'numeric' || data.dataType === 'integer'
+            ? (data.valorMax ?? null)
+            : null,
+        bloqueioLimite:
+          data.dataType === 'numeric' || data.dataType === 'integer'
+            ? (data.bloqueioLimite ?? false)
+            : false,
         catalogoVariavelId: catalogoVariavelId ?? null,
         estudoId,
       },
@@ -72,6 +85,10 @@ class VariavelRepository extends BaseRepository {
     if (data.ordem !== undefined) updateData.ordem = data.ordem;
     if (data.formula !== undefined) updateData.formula = data.formula?.trim() ?? null;
     if (data.casasDecimais !== undefined) updateData.casasDecimais = data.casasDecimais;
+    if (data.obrigatoria !== undefined) updateData.obrigatoria = data.obrigatoria;
+    if (data.valorMin !== undefined) updateData.valorMin = data.valorMin ?? null;
+    if (data.valorMax !== undefined) updateData.valorMax = data.valorMax ?? null;
+    if (data.bloqueioLimite !== undefined) updateData.bloqueioLimite = data.bloqueioLimite;
 
     return this.prisma.variavel.update({
       where: { id: variavelId },

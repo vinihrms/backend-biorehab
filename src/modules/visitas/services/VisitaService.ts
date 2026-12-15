@@ -1,5 +1,7 @@
 
+import { DataType, StatusVisita } from '@prisma/client';
 import StudyAuthorization from '../../../authorization/StudyAuthorization';
+import prisma from '../../../config/prisma';
 import { AppError } from '../../../errors/app-error';
 import { BaseService } from '../../../services/base.service';
 import { HttpStatus } from '../../../utils/http-status';
@@ -111,6 +113,51 @@ class VisitaService extends BaseService {
         return visita;
     }
 
+    private async validarTransicaoStatusVisita(
+        usuarioId: number,
+        estudoId: number,
+        visitaId: number,
+        novoStatus: StatusVisita
+    ) {
+        if (novoStatus === StatusVisita.VERIFICADA) {
+            await this.studyAuthorization.canManageStudy(usuarioId, estudoId);
+        }
+
+        if (novoStatus === StatusVisita.CONCLUIDA || novoStatus === StatusVisita.VERIFICADA) {
+            const [variaveisObrigatorias, medicoesAtivas] = await Promise.all([
+                prisma.variavel.findMany({
+                    where: {
+                        estudoId,
+                        deletedAt: null,
+                        obrigatoria: true,
+                        dataType: { not: DataType.calculated },
+                    },
+                    select: { id: true, nome: true },
+                    orderBy: [{ ordem: 'asc' }, { id: 'asc' }],
+                }),
+                prisma.medicao.findMany({
+                    where: { visitaId, deletedAt: null },
+                    select: { variavelId: true },
+                }),
+            ]);
+
+            const preenchidas = new Set(medicoesAtivas.map((m) => m.variavelId));
+            const faltantes = variaveisObrigatorias.filter((v) => !preenchidas.has(v.id));
+
+            if (faltantes.length > 0) {
+                throw new AppError(
+                    'REQUIRED_VARIABLES_MISSING',
+                    `Preencha as variáveis obrigatórias antes de marcar a visita como ${novoStatus === StatusVisita.VERIFICADA ? 'verificada' : 'concluída'}: ${faltantes.map((v) => v.nome).join(', ')}.`,
+                    HttpStatus.BAD_REQUEST,
+                    faltantes.map((v) => ({
+                        field: String(v.id),
+                        message: `Variável obrigatória ausente: ${v.nome}`,
+                    }))
+                );
+            }
+        }
+    }
+
     async atualizar(usuarioId: number, participacaoId: number, visitaId: number, data: AtualizarVisitaInput) {
         const participacao = await this.participacaoExiste(participacaoId);
         if (participacao.deletedAt) {
@@ -133,16 +180,44 @@ class VisitaService extends BaseService {
             throw new AppError('VISITA_NOT_FOUND', 'Visita não encontrada.', HttpStatus.NOT_FOUND);
         }
 
-        const atualizada = await this.visitaRepository.atualizar(visitaId, data);
+        const extraStatus: { verificadaPorId?: number | null; verificadaEm?: Date | null } = {};
+        if (data.status !== undefined && data.status !== visita.status) {
+            await this.validarTransicaoStatusVisita(usuarioId, participacao.estudoId, visitaId, data.status);
+            if (data.status === StatusVisita.VERIFICADA) {
+                extraStatus.verificadaPorId = usuarioId;
+                extraStatus.verificadaEm = new Date();
+            } else {
+                extraStatus.verificadaPorId = null;
+                extraStatus.verificadaEm = null;
+            }
+        }
+
+        const atualizada = await this.visitaRepository.atualizar(visitaId, {
+            ...data,
+            ...extraStatus,
+        });
         await auditService.registrar({
             estudoId: participacao.estudoId,
             usuarioId,
-            acao: 'CLINICAL_VISIT_UPDATED',
+            acao:
+                data.status !== undefined && data.status !== visita.status
+                    ? 'CLINICAL_VISIT_STATUS_CHANGED'
+                    : 'CLINICAL_VISIT_UPDATED',
             entidade: 'Visita',
             entidadeId: visitaId,
-            metadados: { participacaoId, participacaoCodigo: participacao.codigo },
+            metadados: {
+                participacaoId,
+                participacaoCodigo: participacao.codigo,
+                ...(data.status !== undefined
+                    ? { statusAnterior: visita.status, statusNovo: data.status }
+                    : {}),
+            },
         });
         return atualizada;
+    }
+
+    async atualizarStatus(usuarioId: number, participacaoId: number, visitaId: number, status: StatusVisita) {
+        return this.atualizar(usuarioId, participacaoId, visitaId, { status });
     }
 
     async deletar(usuarioId: number, participacaoId: number, visitaId: number) {

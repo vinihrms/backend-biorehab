@@ -2,7 +2,11 @@ import type { Request, Response } from 'express';
 import { HttpStatus } from '../../../utils/http-status';
 import { sendSuccess } from '../../../utils/response';
 import VisitaService from '../services/VisitaService';
-import { atualizarVisitaSchema, criarVisitaSchema } from '../schemas/visita.schema';
+import {
+    atualizarStatusVisitaSchema,
+    atualizarVisitaSchema,
+    criarVisitaSchema,
+} from '../schemas/visita.schema';
 
 class VisitaController {
     private visitaService = new VisitaService();
@@ -71,6 +75,26 @@ class VisitaController {
             {
                 data: visita,
                 message: 'Visita atualizada com sucesso!'
+            },
+            HttpStatus.OK
+        );
+    }
+
+    atualizarStatus = async (req: Request, res: Response): Promise<Response> => {
+        const participacaoId = Number(req.params.participacaoId);
+        const visitaId = Number(req.params.visitaId);
+        const { status } = atualizarStatusVisitaSchema.parse(req.body);
+        const visita = await this.visitaService.atualizarStatus(
+            req.usuarioLogado.id,
+            participacaoId,
+            visitaId,
+            status
+        );
+        return sendSuccess(
+            res,
+            {
+                data: visita,
+                message: 'Status da visita atualizado com sucesso!',
             },
             HttpStatus.OK
         );

@@ -1,4 +1,4 @@
-import { DataType, Prisma, Sexo, StatusEstudo } from '@prisma/client';
+import { DataType, Prisma, Sexo, StatusEstudo, StatusVisita } from '@prisma/client';
 import { parse as parseCsv } from 'csv-parse/sync';
 import ExcelJS from 'exceljs';
 import * as crypto from 'node:crypto';
@@ -13,6 +13,7 @@ import {
   serializeVariableOptions,
 } from '../../../utils/choice-options';
 import { HttpStatus } from '../../../utils/http-status';
+import { avaliarFaixaVariavel, toNullableNumber } from '../../../utils/quality-rules';
 import FormulaEvaluationService from '../../medicoes/services/FormulaEvaluationService';
 import { ExecutarImportacaoInput, MapeamentoColunaInput } from '../schemas/importacao.schema';
 
@@ -456,9 +457,14 @@ class ImportacaoService extends BaseService {
       chave: string;
       id?: number;
       nome: string;
+      unidade?: string | null;
       dataType: DataType;
       allowMultiple: boolean;
       optionsList: string[];
+      obrigatoria: boolean;
+      valorMin: number | null;
+      valorMax: number | null;
+      bloqueioLimite: boolean;
     };
 
     const varPorId = new Map<number, VarDef>();
@@ -469,9 +475,14 @@ class ImportacaoService extends BaseService {
         chave: `id:${v.id}`,
         id: v.id,
         nome: v.nome,
+        unidade: v.unidade,
         dataType: v.dataType,
         allowMultiple: v.allowMultiple,
         optionsList: parseVariableOptions(v.options),
+        obrigatoria: Boolean(v.obrigatoria),
+        valorMin: toNullableNumber(v.valorMin),
+        valorMax: toNullableNumber(v.valorMax),
+        bloqueioLimite: Boolean(v.bloqueioLimite),
       };
       varPorId.set(v.id, def);
       varPorNome.set(normalizarTextoChave(v.nome), def);
@@ -483,9 +494,14 @@ class ImportacaoService extends BaseService {
         varPorNome.set(key, {
           chave: `new:${nv.nome}`,
           nome: nv.nome,
+          unidade: nv.unidade ?? null,
           dataType: nv.dataType,
           allowMultiple: nv.dataType === DataType.choice ? nv.allowMultiple : false,
           optionsList: parseVariableOptions(serializeVariableOptions(nv.options)),
+          obrigatoria: false,
+          valorMin: null,
+          valorMax: null,
+          bloqueioLimite: false,
         });
       }
     }
@@ -542,6 +558,7 @@ class ImportacaoService extends BaseService {
     };
 
     const erros: ErroLinha[] = [];
+    const avisos: ErroLinha[] = [];
     const linhasNormalizadas: LinhaNormalizada[] = [];
 
     const mapPorDestino = (dest: MapeamentoColunaInput['destino']) =>
@@ -603,6 +620,14 @@ class ImportacaoService extends BaseService {
           });
           return 'ERRO';
         }
+        const faixa = avaliarFaixaVariavel(varDef, num);
+        if (faixa.foraDaFaixa && faixa.mensagem) {
+          if (faixa.bloqueioLimite) {
+            erros.push({ linha: numeroLinha, coluna, valor: rawVal, mensagem: faixa.mensagem });
+            return 'ERRO';
+          }
+          avisos.push({ linha: numeroLinha, coluna, valor: rawVal, mensagem: faixa.mensagem });
+        }
         return { variavelChave: varDef.chave, valorNum: num, valorText: null };
       }
 
@@ -620,6 +645,14 @@ class ImportacaoService extends BaseService {
             mensagem: 'Valor inteiro fora do limite suportado (-999999 a 999999).',
           });
           return 'ERRO';
+        }
+        const faixa = avaliarFaixaVariavel(varDef, num);
+        if (faixa.foraDaFaixa && faixa.mensagem) {
+          if (faixa.bloqueioLimite) {
+            erros.push({ linha: numeroLinha, coluna, valor: rawVal, mensagem: faixa.mensagem });
+            return 'ERRO';
+          }
+          avisos.push({ linha: numeroLinha, coluna, valor: rawVal, mensagem: faixa.mensagem });
         }
         return { variavelChave: varDef.chave, valorNum: num, valorText: null };
       }
@@ -873,6 +906,25 @@ class ImportacaoService extends BaseService {
       }
 
       if (!linhaTemErro) {
+        const obrigatoriasEstudo = variaveisExistentes.filter(
+          (v) => v.obrigatoria && v.dataType !== DataType.calculated
+        );
+        if (obrigatoriasEstudo.length > 0) {
+          for (const v of visitasLinha) {
+            const chavesPresentes = new Set(v.medicoes.map((m) => m.variavelChave));
+            for (const reqVar of obrigatoriasEstudo) {
+              if (!chavesPresentes.has(`id:${reqVar.id}`)) {
+                avisos.push({
+                  linha: numeroLinha,
+                  coluna: reqVar.nome,
+                  valor: null,
+                  mensagem: `Variável obrigatória "${reqVar.nome}" não preenchida nesta linha (a visita será salva como Rascunho).`,
+                });
+              }
+            }
+          }
+        }
+
         linhasNormalizadas.push({
           numeroLinha,
           participante: {
@@ -901,6 +953,7 @@ class ImportacaoService extends BaseService {
       linhasNormalizadas,
       novosTiposVisitaEfetivos,
       erros,
+      avisos,
       resumo: {
         totalLinhasArquivo: aba.linhas.length,
         linhasValidas: linhasNormalizadas.length,
@@ -911,6 +964,7 @@ class ImportacaoService extends BaseService {
         medicoesEstimadas: totalMedicoes,
         novasVariaveisCriar: data.novasVariaveis.length,
         novosTiposVisitaCriar: novosTiposVisitaEfetivos.length,
+        totalAvisos: avisos.length,
       },
     };
   }
@@ -922,6 +976,8 @@ class ImportacaoService extends BaseService {
       resumo: sim.resumo,
       erros: sim.erros.slice(0, 100),
       totalErros: sim.erros.length,
+      avisos: sim.avisos.slice(0, 100),
+      totalAvisos: sim.avisos.length,
     };
   }
 
@@ -1158,18 +1214,46 @@ class ImportacaoService extends BaseService {
         }
 
         // 4. Persistir novas visitas em lote (elimina N+1 de findUnique + create)
+        const obrigatoriasIds = new Set(
+          varsAtuais
+            .filter((v) => v.obrigatoria && v.dataType !== DataType.calculated)
+            .map((v) => v.id)
+        );
+        const varsPresentesPorVisitaChave = new Map<string, Set<number>>();
+        for (const m of medicoesPlanejadas) {
+          const set = varsPresentesPorVisitaChave.get(m.visitaChave) ?? new Set<number>();
+          set.add(m.variavelId);
+          varsPresentesPorVisitaChave.set(m.visitaChave, set);
+        }
+
         const novasVisitasLista = Array.from(novasVisitasPorChave.values());
         if (novasVisitasLista.length > 0) {
           for (let i = 0; i < novasVisitasLista.length; i += BATCH_INSERT_CHUNK_SIZE) {
             const chunk = novasVisitasLista.slice(i, i + BATCH_INSERT_CHUNK_SIZE);
             const res = await tx.visita.createMany({
-              data: chunk.map((v) => ({
-                participacaoEstudoId: v.participacaoEstudoId,
-                tipoVisitaId: v.tipoVisitaId,
-                data: v.data,
-                createdBy: createdByLabel,
-                createdById,
-              })),
+              data: chunk.map((v) => {
+                const chave = `${v.participacaoEstudoId}:${v.tipoVisitaId}`;
+                const presentes = varsPresentesPorVisitaChave.get(chave) ?? new Set<number>();
+                let todasObrigatorias = true;
+                for (const reqId of obrigatoriasIds) {
+                  if (!presentes.has(reqId)) {
+                    todasObrigatorias = false;
+                    break;
+                  }
+                }
+                const statusInicial =
+                  todasObrigatorias && presentes.size > 0
+                    ? StatusVisita.CONCLUIDA
+                    : StatusVisita.RASCUNHO;
+                return {
+                  participacaoEstudoId: v.participacaoEstudoId,
+                  tipoVisitaId: v.tipoVisitaId,
+                  data: v.data,
+                  status: statusInicial,
+                  createdBy: createdByLabel,
+                  createdById,
+                };
+              }),
               skipDuplicates: true,
             });
             visitasCriadas += res.count;
@@ -1355,6 +1439,306 @@ class ImportacaoService extends BaseService {
       where: { estudoId },
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  async gerarModeloPlanilha(
+    userId: number,
+    estudoId: number,
+    layout: 'long' | 'wide' = 'long'
+  ): Promise<{ buffer: Buffer; filename: string }> {
+    const estudo = await this.studyAuthorization.estudoExiste(estudoId);
+    await this.studyAuthorization.canManageStudy(userId, estudoId);
+
+    const [variaveis, tiposVisita] = await Promise.all([
+      prisma.variavel.findMany({
+        where: { estudoId, deletedAt: null },
+        orderBy: [{ ordem: 'asc' }, { id: 'asc' }],
+      }),
+      prisma.tipoVisita.findMany({
+        where: { estudoId, deletedAt: null },
+        orderBy: [{ ordem: 'asc' }, { id: 'asc' }],
+      }),
+    ]);
+
+    const variaveisColetaveis = variaveis.filter((v) => v.dataType !== DataType.calculated);
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'BioRehab Lab';
+    wb.created = new Date();
+
+    const dataSheet = wb.addWorksheet('Dados', {
+      views: [{ state: 'frozen', ySplit: 1 }],
+    });
+    const listSheet = wb.addWorksheet('_Listas', { state: 'veryHidden' });
+    const guideSheet = wb.addWorksheet('Instrucoes', {
+      views: [{ state: 'frozen', ySplit: 1 }],
+    });
+
+    let nextListCol = 1;
+    const registerListRange = (values: string[]): string | null => {
+      if (values.length === 0) return null;
+      const colIdx = nextListCol++;
+      const colLetter = listSheet.getColumn(colIdx).letter;
+      values.forEach((v, i) => {
+        listSheet.getCell(i + 1, colIdx).value = v;
+      });
+      return `'_Listas'!$${colLetter}$1:$${colLetter}$${values.length}`;
+    };
+
+    const sexoRange = registerListRange(['Masculino', 'Feminino', 'Outro']);
+    const boolRange = registerListRange(['Sim', 'Não']);
+    const visitaRange =
+      tiposVisita.length > 0 ? registerListRange(tiposVisita.map((t) => t.nome)) : null;
+
+    type ColSpec = {
+      header: string;
+      width: number;
+      dataType?: DataType;
+      allowMultiple?: boolean;
+      options?: string[];
+      obrigatoria?: boolean;
+      valorMin?: number | null;
+      valorMax?: number | null;
+      bloqueioLimite?: boolean;
+      unidade?: string | null;
+      listFormula?: string | null;
+      descricao: string;
+    };
+
+    const colSpecs: ColSpec[] = [
+      {
+        header: 'Codigo',
+        width: 14,
+        descricao: 'Código do participante no estudo (máx. 20 caracteres; opcional se Nome for informado).',
+      },
+      {
+        header: 'Nome',
+        width: 26,
+        descricao: 'Nome completo do participante (obrigatório para novos participantes).',
+      },
+      {
+        header: 'Sexo',
+        width: 14,
+        listFormula: sexoRange,
+        descricao: 'Masculino, Feminino ou Outro.',
+      },
+      {
+        header: 'Data_Nascimento',
+        width: 18,
+        descricao: 'Data de nascimento no formato DD/MM/AAAA.',
+      },
+      {
+        header: 'Telefone',
+        width: 18,
+        descricao: 'Telefone com DDD (10 a 15 dígitos; opcional).',
+      },
+    ];
+
+    if (layout === 'long') {
+      colSpecs.push({
+        header: 'Visita',
+        width: 18,
+        listFormula: visitaRange,
+        descricao:
+          tiposVisita.length > 0
+            ? `Tipo de visita cadastrado: ${tiposVisita.map((t) => t.nome).join(', ')}.`
+            : 'Nome do tipo de visita (ex.: Pré, Pós).',
+      });
+      colSpecs.push({
+        header: 'Data_Visita',
+        width: 16,
+        descricao: 'Data da avaliação no formato DD/MM/AAAA (opcional se informar data padrão).',
+      });
+
+      for (const v of variaveisColetaveis) {
+        const opts = parseVariableOptions(v.options);
+        const listFormula =
+          v.dataType === DataType.boolean
+            ? boolRange
+            : v.dataType === DataType.choice && !v.allowMultiple
+              ? registerListRange(opts)
+              : null;
+        const min = toNullableNumber(v.valorMin);
+        const max = toNullableNumber(v.valorMax);
+        const faixaDesc =
+          min !== null && max !== null
+            ? `Faixa esperada: ${min} a ${max}`
+            : min !== null
+              ? `Mínimo: ${min}`
+              : max !== null
+                ? `Máximo: ${max}`
+                : '';
+
+        colSpecs.push({
+          header: v.nome,
+          width: Math.max(18, Math.min(36, v.nome.length + 6)),
+          dataType: v.dataType,
+          allowMultiple: v.allowMultiple,
+          options: opts,
+          obrigatoria: v.obrigatoria,
+          valorMin: min,
+          valorMax: max,
+          bloqueioLimite: v.bloqueioLimite,
+          unidade: v.unidade,
+          listFormula,
+          descricao: [
+            v.unidade ? `Unidade: ${v.unidade}` : null,
+            v.obrigatoria ? 'Obrigatória na visita' : 'Opcional',
+            faixaDesc || null,
+            v.dataType === DataType.choice && opts.length > 0
+              ? `${v.allowMultiple ? 'Múltipla escolha (separe com ";")' : 'Opções'}: ${opts.join(', ')}`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' | '),
+        });
+      }
+    } else {
+      colSpecs.push({
+        header: 'Data_Visita',
+        width: 16,
+        descricao: 'Data da avaliação no formato DD/MM/AAAA.',
+      });
+
+      const visitasParaWide =
+        tiposVisita.length > 0 ? tiposVisita : [{ id: 0, nome: 'Visita 1' }];
+
+      for (const tv of visitasParaWide) {
+        for (const v of variaveisColetaveis) {
+          const opts = parseVariableOptions(v.options);
+          const listFormula =
+            v.dataType === DataType.boolean
+              ? boolRange
+              : v.dataType === DataType.choice && !v.allowMultiple
+                ? registerListRange(opts)
+                : null;
+          const min = toNullableNumber(v.valorMin);
+          const max = toNullableNumber(v.valorMax);
+          const header = `${tv.nome} - ${v.nome}`;
+
+          colSpecs.push({
+            header,
+            width: Math.max(20, Math.min(40, header.length + 4)),
+            dataType: v.dataType,
+            allowMultiple: v.allowMultiple,
+            options: opts,
+            obrigatoria: v.obrigatoria,
+            valorMin: min,
+            valorMax: max,
+            bloqueioLimite: v.bloqueioLimite,
+            unidade: v.unidade,
+            listFormula,
+            descricao: `Visita "${tv.nome}" · Variável "${v.nome}"${v.unidade ? ` (${v.unidade})` : ''}`,
+          });
+        }
+      }
+    }
+
+    dataSheet.columns = colSpecs.map((c) => ({ header: c.header, width: c.width }));
+    const headerRow = dataSheet.getRow(1);
+    headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    headerRow.fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FF122B78' },
+    };
+    headerRow.alignment = { vertical: 'middle', horizontal: 'left' };
+    headerRow.height = 24;
+
+    // Aplica validações nativas do Excel nas linhas 2..500
+    const MAX_TEMPLATE_ROWS = 500;
+    colSpecs.forEach((spec, idx) => {
+      const colLetter = dataSheet.getColumn(idx + 1).letter;
+      const applyValidation = (validation: ExcelJS.DataValidation) => {
+        for (let r = 2; r <= MAX_TEMPLATE_ROWS; r++) {
+          dataSheet.getCell(`${colLetter}${r}`).dataValidation = validation;
+        }
+      };
+
+      if (spec.listFormula) {
+        applyValidation({
+          type: 'list',
+          allowBlank: true,
+          formulae: [spec.listFormula],
+          showErrorMessage: true,
+          errorStyle: 'warning',
+          errorTitle: 'Valor fora da lista',
+          error: 'Selecione um valor da lista ou verifique a grafia esperada.',
+        });
+      } else if (
+        (spec.dataType === DataType.numeric || spec.dataType === DataType.integer) &&
+        (spec.valorMin !== null || spec.valorMax !== null)
+      ) {
+        const type = spec.dataType === DataType.integer ? 'whole' : 'decimal';
+        const min = spec.valorMin ?? -999999;
+        const max = spec.valorMax ?? 999999;
+        applyValidation({
+          type,
+          operator: 'between',
+          allowBlank: true,
+          formulae: [min, max],
+          showInputMessage: true,
+          promptTitle: spec.header,
+          prompt: `Faixa esperada: ${min} a ${max}${spec.unidade ? ` ${spec.unidade}` : ''}`,
+          showErrorMessage: true,
+          errorStyle: spec.bloqueioLimite ? 'stop' : 'warning',
+          errorTitle: 'Valor fora da faixa',
+          error: `Informe um valor entre ${min} e ${max}${spec.unidade ? ` ${spec.unidade}` : ''}.`,
+        });
+      }
+    });
+
+    // Aba de instruções e dicionário de colunas
+    guideSheet.columns = [
+      { header: 'Coluna', width: 32 },
+      { header: 'Tipo', width: 16 },
+      { header: 'Unidade', width: 12 },
+      { header: 'Obrigatória', width: 14 },
+      { header: 'Limites (Min - Max)', width: 22 },
+      { header: 'Orientações', width: 64 },
+    ];
+    const gHeader = guideSheet.getRow(1);
+    gHeader.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    gHeader.fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FF122B78' },
+    };
+
+    for (const spec of colSpecs) {
+      const limiteTxt =
+        spec.valorMin !== null || spec.valorMax !== null
+          ? `${spec.valorMin ?? '—'} a ${spec.valorMax ?? '—'}${spec.bloqueioLimite ? ' (bloqueio)' : ' (alerta)'}`
+          : '—';
+      guideSheet.addRow([
+        spec.header,
+        spec.dataType ?? 'identificação',
+        spec.unidade ?? '—',
+        spec.obrigatoria ? 'Sim' : 'Não',
+        limiteTxt,
+        spec.descricao,
+      ]);
+    }
+
+    if (tiposVisita.length > 0) {
+      guideSheet.addRow([]);
+      const tvTitle = guideSheet.addRow(['Tipos de Visita do Estudo', 'Dia alvo', 'Tolerância (± dias)', 'Descrição']);
+      tvTitle.font = { bold: true };
+      for (const tv of tiposVisita) {
+        guideSheet.addRow([
+          tv.nome,
+          tv.diaAlvo !== null ? `D+${tv.diaAlvo}` : 'Sem agenda',
+          tv.toleranciaDias !== null ? `±${tv.toleranciaDias}` : '—',
+          tv.descricao ?? '—',
+        ]);
+      }
+    }
+
+    const raw = await wb.xlsx.writeBuffer();
+    const safeSigla = estudo.sigla.toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    return {
+      buffer: Buffer.from(raw),
+      filename: `modelo-importacao-${safeSigla || estudo.id}-${layout}.xlsx`,
+    };
   }
 }
 

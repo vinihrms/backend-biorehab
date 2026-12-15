@@ -49,6 +49,12 @@ enum AuthTokenType {
   PASSWORD_RESET
 }
 
+enum StatusVisita {
+  RASCUNHO
+  CONCLUIDA
+  VERIFICADA
+}
+
 model Estudo {
   id                     Int          @id @default(autoincrement())
   nome                   String       @db.VarChar(100)
@@ -130,6 +136,8 @@ model TipoVisita {
   nome                 String    @db.VarChar(100)
   descricao            String?   @db.VarChar(200)
   ordem                Int       @default(0)
+  diaAlvo              Int?      @map("dia_alvo")
+  toleranciaDias       Int?      @map("tolerancia_dias")
   estudoId             Int       @map("estudo_id")
   catalogoTipoVisitaId Int?      @map("catalogo_tipo_visita_id")
   createdAt            DateTime  @default(now()) @map("created_at")
@@ -153,6 +161,10 @@ model Variavel {
   ordem              Int       @default(0)
   formula            String?   @db.Text
   casasDecimais      Int?      @default(2) @map("casas_decimais")
+  obrigatoria        Boolean   @default(false)
+  valorMin           Decimal?  @map("valor_min") @db.Decimal(10, 4)
+  valorMax           Decimal?  @map("valor_max") @db.Decimal(10, 4)
+  bloqueioLimite     Boolean   @default(false) @map("bloqueio_limite")
   estudoId           Int       @map("estudo_id")
   catalogoVariavelId Int?      @map("catalogo_variavel_id")
   createdAt          DateTime  @default(now()) @map("created_at")
@@ -167,17 +179,20 @@ model Variavel {
 }
 
 model Visita {
-  id                   Int       @id @default(autoincrement())
-  data                 DateTime  @db.Date
-  participacaoEstudoId Int       @map("participacao_estudo_id")
-  tipoVisitaId         Int       @map("tipo_visita_id")
-  createdBy            String    @map("created_by") @db.VarChar(150)
-  createdById          Int?      @map("created_by_id")
-  notes                String?   @db.Text
-  idadeAnosCongelada   Decimal?  @map("idade_anos_congelada") @db.Decimal(7, 4)
-  createdAt            DateTime  @default(now()) @map("created_at")
-  updatedAt            DateTime  @updatedAt @map("updated_at")
-  deletedAt            DateTime? @map("deleted_at")
+  id                   Int          @id @default(autoincrement())
+  data                 DateTime     @db.Date
+  participacaoEstudoId Int          @map("participacao_estudo_id")
+  tipoVisitaId         Int          @map("tipo_visita_id")
+  status               StatusVisita @default(RASCUNHO)
+  verificadaPorId      Int?         @map("verificada_por_id")
+  verificadaEm         DateTime?    @map("verificada_em")
+  createdBy            String       @map("created_by") @db.VarChar(150)
+  createdById          Int?         @map("created_by_id")
+  notes                String?      @db.Text
+  idadeAnosCongelada   Decimal?     @map("idade_anos_congelada") @db.Decimal(7, 4)
+  createdAt            DateTime     @default(now()) @map("created_at")
+  updatedAt            DateTime     @updatedAt @map("updated_at")
+  deletedAt            DateTime?    @map("deleted_at")
 
   participacaoEstudo ParticipacaoEstudo @relation(fields: [participacaoEstudoId], references: [id], onDelete: Restrict)
   tipoVisita         TipoVisita         @relation(fields: [tipoVisitaId], references: [id], onDelete: Restrict)

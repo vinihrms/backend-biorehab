@@ -157,7 +157,35 @@ class VariavelService extends BaseService {
       await FormulaEvaluationService.validarFormula(estudoId, formulaFinal, variavelId);
     }
 
-    const variavel = await this.variavelRepository.atualizar(data, estudoId, variavelId);
+    const isNumericType = novoDataType === DataType.numeric || novoDataType === DataType.integer;
+    const minFinal =
+      data.valorMin !== undefined
+        ? data.valorMin
+        : variavelExiste.valorMin !== null
+          ? Number(variavelExiste.valorMin)
+          : null;
+    const maxFinal =
+      data.valorMax !== undefined
+        ? data.valorMax
+        : variavelExiste.valorMax !== null
+          ? Number(variavelExiste.valorMax)
+          : null;
+
+    if (isNumericType && minFinal !== null && maxFinal !== null && minFinal > maxFinal) {
+      throw new AppError(
+        'INVALID_RANGE',
+        'O valor máximo deve ser maior ou igual ao valor mínimo.',
+        HttpStatus.BAD_REQUEST
+      );
+    }
+
+    const payloadFinal: AtualizarVariavelInput = {
+      ...data,
+      ...(!isNumericType ? { valorMin: null, valorMax: null, bloqueioLimite: false } : {}),
+      ...(novoDataType === DataType.calculated ? { obrigatoria: false } : {}),
+    };
+
+    const variavel = await this.variavelRepository.atualizar(payloadFinal, estudoId, variavelId);
     return this.enriquecerUma(variavel);
   }
 

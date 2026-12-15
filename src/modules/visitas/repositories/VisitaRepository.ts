@@ -1,3 +1,4 @@
+import { StatusVisita } from '@prisma/client';
 import { BaseRepository } from '../../../repositories/base.repository';
 import { AtualizarVisitaInput, CriarVisitaInput } from '../schemas/visita.schema';
 
@@ -96,12 +97,19 @@ class VisitaRepository extends BaseRepository {
                 tipoVisitaId: data.tipoVisitaId,
                 data: data.data,
                 notes: data.notes ?? null,
+                status: data.status ?? StatusVisita.RASCUNHO,
                 createdBy: usuario.nome,
                 createdById: usuarioId,
             }
         });
     }
-    async atualizar(visitaId: number, data: AtualizarVisitaInput) {
+    async atualizar(
+        visitaId: number,
+        data: AtualizarVisitaInput & {
+            verificadaPorId?: number | null;
+            verificadaEm?: Date | null;
+        }
+    ) {
         const updateData: Record<string, unknown> = {};
 
         if (data.data !== undefined) {
@@ -112,11 +120,26 @@ class VisitaRepository extends BaseRepository {
             updateData.notes = data.notes;
         }
 
+        if (data.status !== undefined) {
+            updateData.status = data.status;
+        }
+
+        if (data.verificadaPorId !== undefined) {
+            updateData.verificadaPorId = data.verificadaPorId;
+        }
+
+        if (data.verificadaEm !== undefined) {
+            updateData.verificadaEm = data.verificadaEm;
+        }
+
         return this.prisma.visita.update({
             where: {
                 id: visitaId
             },
-            data: updateData
+            data: updateData,
+            include: {
+                tipoVisita: true,
+            }
         });
     }
 

@@ -8,6 +8,7 @@ import {
   serializeMultiChoiceAnswer,
 } from '../../../utils/choice-options';
 import { HttpStatus } from '../../../utils/http-status';
+import { avaliarFaixaVariavel } from '../../../utils/quality-rules';
 import StudyStatusValidation from '../../../validation/StudyStatusValidation';
 import EstudoRepository from '../../estudos/repositories/EstudoRepository';
 import VariavelRepository from '../../variaveis/repositories/VariavelRepository';
@@ -160,13 +161,18 @@ class MedicaoService extends BaseService {
     await this.studyAuthorization.canView(usuarioId, visita.participacaoEstudo.estudoId);
 
     const medicoes = await this.medicaoRepository.listarPorVisita(visitaId);
-    return medicoes.map((m) => ({
-      ...m,
-      valorOpcoes:
-        m.variavel.dataType === DataType.choice && m.variavel.allowMultiple
-          ? parseMultiChoiceAnswer(m.valorText)
-          : undefined,
-    }));
+    return medicoes.map((m) => {
+      const faixa = avaliarFaixaVariavel(m.variavel, m.valorNum);
+      return {
+        ...m,
+        foraDaFaixa: faixa.foraDaFaixa,
+        alertaFaixa: faixa.foraDaFaixa ? faixa.mensagem : null,
+        valorOpcoes:
+          m.variavel.dataType === DataType.choice && m.variavel.allowMultiple
+            ? parseMultiChoiceAnswer(m.valorText)
+            : undefined,
+      };
+    });
   }
 
   async listarExcluidas(usuarioId: number, visitaId: number) {
@@ -250,6 +256,15 @@ class MedicaoService extends BaseService {
     }
 
     const normalizado = this.validarENormalizarValor(variavel, data);
+    const faixa = avaliarFaixaVariavel(variavel, normalizado.valorNum);
+    if (faixa.foraDaFaixa && faixa.bloqueioLimite) {
+      throw new AppError(
+        'VALUE_OUT_OF_RANGE',
+        faixa.mensagem ?? 'Valor fora dos limites configurados para esta variável.',
+        HttpStatus.BAD_REQUEST
+      );
+    }
+
     const medicao = await this.medicaoRepository.criar(visitaId, usuarioId, {
       variavelId: data.variavelId,
       ...normalizado,
@@ -259,6 +274,8 @@ class MedicaoService extends BaseService {
 
     return {
       ...medicao,
+      foraDaFaixa: faixa.foraDaFaixa,
+      alertaFaixa: faixa.foraDaFaixa ? faixa.mensagem : null,
       valorOpcoes:
         variavel.dataType === DataType.choice && variavel.allowMultiple
           ? parseMultiChoiceAnswer(medicao.valorText)
@@ -334,6 +351,15 @@ class MedicaoService extends BaseService {
     }
 
     const normalizado = this.validarENormalizarValor(medicao.variavel, data);
+    const faixa = avaliarFaixaVariavel(medicao.variavel, normalizado.valorNum);
+    if (faixa.foraDaFaixa && faixa.bloqueioLimite) {
+      throw new AppError(
+        'VALUE_OUT_OF_RANGE',
+        faixa.mensagem ?? 'Valor fora dos limites configurados para esta variável.',
+        HttpStatus.BAD_REQUEST
+      );
+    }
+
     const atualizada = await this.medicaoRepository.atualizar(medicaoId, normalizado);
     const calculadas = await FormulaEvaluationService.recalcularVisita(visitaId);
 
@@ -348,6 +374,8 @@ class MedicaoService extends BaseService {
 
     return {
       ...atualizada,
+      foraDaFaixa: faixa.foraDaFaixa,
+      alertaFaixa: faixa.foraDaFaixa ? faixa.mensagem : null,
       valorOpcoes:
         medicao.variavel.dataType === DataType.choice && medicao.variavel.allowMultiple
           ? parseMultiChoiceAnswer(atualizada.valorText)

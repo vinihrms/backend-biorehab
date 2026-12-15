@@ -57,6 +57,26 @@ class ImportacaoController {
 
     return sendSuccess(res, { data, message: 'Histórico de importações listado!' }, HttpStatus.OK);
   };
+
+  baixarModelo = async (req: Request, res: Response): Promise<Response> => {
+    const estudoId = Number(req.params.estudoId);
+    const layout = req.query.layout === 'wide' ? 'wide' : 'long';
+    const { buffer, filename } = await this.importacaoService.gerarModeloPlanilha(
+      req.usuarioLogado.id,
+      estudoId,
+      layout
+    );
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`
+    );
+    return res.status(HttpStatus.OK).send(buffer);
+  };
 }
 
 export default new ImportacaoController();
