@@ -11,6 +11,11 @@ function createRateLimitHandler(message: string) {
   };
 }
 
+function parsePositiveInt(raw: string | undefined, fallback: number): number {
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 export const authRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 30,
@@ -18,6 +23,15 @@ export const authRateLimiter = rateLimit({
   legacyHeaders: false,
   statusCode: HttpStatus.TOO_MANY_REQUESTS,
   message: createRateLimitHandler('Muitas tentativas de autenticação. Tente novamente em alguns minutos.'),
+});
+
+export const loginRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: () => parsePositiveInt(process.env.LOGIN_RATE_LIMIT_MAX, 20),
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  statusCode: HttpStatus.TOO_MANY_REQUESTS,
+  message: createRateLimitHandler('Muitas tentativas de login a partir deste endereço. Aguarde alguns minutos.'),
 });
 
 export const emailAuthRateLimiter = rateLimit({

@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import docsRouter from './openapi/docs.router';
 import errorMiddleware from './middlewares/error.middleware';
 import routes from './routes';
+import { validateProductionSecurityConfig } from './security/securityConfig';
 import { HttpStatus } from './utils/http-status';
 import { sendError } from './utils/response';
 
@@ -31,6 +32,7 @@ export function resolveTrustProxy(raw: string | undefined): number | boolean {
 }
 
 export function createApp() {
+  validateProductionSecurityConfig();
   const app = express();
 
   app.set('trust proxy', resolveTrustProxy(process.env.TRUST_PROXY));
@@ -69,16 +71,28 @@ export function createApp() {
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
     exposedHeaders: ['Content-Disposition', 'X-Export-SHA256'],
+    credentials: true,
   };
 
   app.use(
     helmet({
       referrerPolicy: { policy: 'no-referrer' },
+      frameguard: { action: 'deny' },
       contentSecurityPolicy: false,
+      hsts:
+        process.env.NODE_ENV === 'production'
+          ? { maxAge: 31536000, includeSubDomains: true }
+          : false,
     })
   );
   app.use(cors(corsOptions));
   app.use(express.json({ limit: '1mb' }));
+
+  app.use('/api/auth', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+    next();
+  });
 
   app.get('/api/health', (_req, res) => {
     res.json({

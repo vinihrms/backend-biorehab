@@ -1,4 +1,6 @@
 import type { Request, Response } from 'express';
+import { clearAuthCookie, parseDurationToMs, setAuthCookie } from '../../../security/authCookie';
+import { getJwtExpiresIn } from '../../../security/securityConfig';
 import { HttpStatus } from '../../../utils/http-status';
 import { sendSuccess } from '../../../utils/response';
 import {
@@ -47,14 +49,26 @@ class AuthController {
 
   redefinirSenha = async (req: Request, res: Response): Promise<Response> => {
     const dadosValidados = redefinirSenhaSchema.parse(req.body);
-    const resultado = await this.authService.redefinirSenha(dadosValidados);
+    const resultado = await this.authService.redefinirSenha(dadosValidados, { ip: req.ip });
     return sendSuccess(res, { data: resultado }, HttpStatus.OK);
   };
 
   login = async (req: Request, res: Response): Promise<Response> => {
     const dadosValidados = loginSchema.parse(req.body);
-    const resultado = await this.authService.login(dadosValidados);
+    const resultado = await this.authService.login(dadosValidados, { ip: req.ip });
+    setAuthCookie(res, resultado.token, parseDurationToMs(getJwtExpiresIn()));
     return sendSuccess(res, { data: resultado }, HttpStatus.OK);
+  };
+
+  logout = async (req: Request, res: Response): Promise<Response> => {
+    await this.authService.logout({
+      usuarioId: req.usuarioLogado.id,
+      tokenJti: req.usuarioLogado.tokenJti,
+      tokenExp: req.usuarioLogado.tokenExp,
+      ip: req.ip,
+    });
+    clearAuthCookie(res);
+    return sendSuccess(res, { data: { loggedOut: true } }, HttpStatus.OK);
   };
 }
 

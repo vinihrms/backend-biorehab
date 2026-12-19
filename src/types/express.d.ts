@@ -16,6 +16,8 @@ declare global {
         id: number;
         isAdmin: boolean;
         canCreateStudy: boolean;
+        tokenJti?: string;
+        tokenExp?: number;
       };
       file?: UploadedFile;
     }

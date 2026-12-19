@@ -2,6 +2,8 @@ import type { NextFunction, Request, Response } from 'express';
 import * as jwt from 'jsonwebtoken';
 import prisma from '../config/prisma';
 import { AppError } from '../errors/app-error';
+import { extractAuthCookieToken } from '../security/authCookie';
+import { tokenRevocationStore } from '../security/tokenRevocation';
 import { HttpStatus } from '../utils/http-status';
 
 export type RequestAutenticado = Request;
@@ -9,6 +11,7 @@ export type RequestAutenticado = Request;
 type JwtPayload = {
   id: number;
   isAdmin: boolean;
+  jti?: string;
   iat?: number;
   exp?: number;
 };
@@ -19,26 +22,35 @@ export default async function autenticacaoMiddleware(
   next: NextFunction
 ) {
   const loginHeader = req.headers.authorization;
+  let token: string | null = null;
 
-  if (!loginHeader) {
-    return next(new AppError('AUTH_TOKEN_MISSING', 'Não foi possível autenticar a solicitação.', HttpStatus.UNAUTHORIZED));
+  if (loginHeader) {
+    const partes = loginHeader.split(' ');
+
+    if (partes.length !== 2) {
+      return next(
+        new AppError('AUTH_TOKEN_MALFORMED', 'Não foi possível autenticar a solicitação.', HttpStatus.UNAUTHORIZED)
+      );
+    }
+
+    const esquema = partes[0];
+    const headerToken = partes[1];
+
+    if (!esquema || !headerToken || !/^Bearer$/i.test(esquema)) {
+      return next(
+        new AppError('AUTH_TOKEN_MALFORMED', 'Não foi possível autenticar a solicitação.', HttpStatus.UNAUTHORIZED)
+      );
+    }
+
+    token = headerToken;
+  } else {
+    token = extractAuthCookieToken(req);
   }
 
-  const partes = loginHeader.split(' ');
-
-  if (partes.length !== 2) {
-    return next(new AppError('AUTH_TOKEN_MALFORMED', 'Não foi possível autenticar a solicitação.', HttpStatus.UNAUTHORIZED));
-  }
-
-  const esquema = partes[0];
-  const token = partes[1];
-
-  if (!esquema || !token) {
-    return next(new AppError('AUTH_TOKEN_MALFORMED', 'Não foi possível autenticar a solicitação.', HttpStatus.UNAUTHORIZED));
-  }
-
-  if (!/^Bearer$/i.test(esquema)) {
-    return next(new AppError('AUTH_TOKEN_MALFORMED', 'Não foi possível autenticar a solicitação.', HttpStatus.UNAUTHORIZED));
+  if (!token) {
+    return next(
+      new AppError('AUTH_TOKEN_MISSING', 'Não foi possível autenticar a solicitação.', HttpStatus.UNAUTHORIZED)
+    );
   }
 
   const secret = process.env.JWT_SECRET;
@@ -59,6 +71,12 @@ export default async function autenticacaoMiddleware(
 
     if (typeof payload.id !== 'number' || typeof payload.isAdmin !== 'boolean') {
       throw new AppError('INVALID_TOKEN', 'Invalid or expired token.', HttpStatus.UNAUTHORIZED);
+    }
+
+    if (payload.jti && tokenRevocationStore.isRevoked(payload.jti)) {
+      return next(
+        new AppError('TOKEN_REVOKED', 'Sua sessão foi encerrada. Faça login novamente.', HttpStatus.UNAUTHORIZED)
+      );
     }
 
     const usuario = await prisma.usuario.findUnique({
@@ -93,6 +111,8 @@ export default async function autenticacaoMiddleware(
       id: usuario.id,
       isAdmin: usuario.isAdmin,
       canCreateStudy: usuario.canCreateStudy,
+      ...(typeof payload.jti === 'string' ? { tokenJti: payload.jti } : {}),
+      ...(typeof payload.exp === 'number' ? { tokenExp: payload.exp } : {}),
     };
 
     return next();

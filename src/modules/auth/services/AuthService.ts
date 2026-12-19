@@ -4,8 +4,12 @@ import * as jwt from 'jsonwebtoken';
 import { AuthTokenType } from '@prisma/client';
 import prisma from '../../../config/prisma';
 import { AppError } from '../../../errors/app-error';
+import { loginThrottle } from '../../../security/loginThrottle';
+import { getJwtExpiresIn } from '../../../security/securityConfig';
+import { tokenRevocationStore } from '../../../security/tokenRevocation';
 import { BaseService } from '../../../services/base.service';
 import { HttpStatus } from '../../../utils/http-status';
+import auditService from '../../auditoria/AuditService';
 import mailService from '../../mail/MailService';
 import UsuarioRepository, { UsuarioPublic } from '../../usuarios/repositories/UsuarioRepository';
 import AuthTokenRepository, { hashAuthToken, safeEqualHash } from '../repositories/AuthTokenRepository';
@@ -355,7 +359,33 @@ class AuthService extends BaseService {
     return { valid };
   }
 
-  async redefinirSenha(data: RedefinirSenhaInput): Promise<{ reset: boolean }> {
+  private async recordAuthAudit(params: {
+    acao: string;
+    usuarioId?: number | null | undefined;
+    metadados?: Record<string, unknown> | undefined;
+    ip?: string | undefined;
+  }): Promise<void> {
+    try {
+      await auditService.registrar({
+        estudoId: null,
+        usuarioId: params.usuarioId ?? null,
+        acao: params.acao,
+        entidade: 'Auth',
+        entidadeId: params.usuarioId ?? null,
+        metadados: params.metadados,
+        ip: params.ip,
+      });
+    } catch (err) {
+      if (!process.env.VITEST) {
+        console.warn('[auth-audit] Falha ao registrar evento de autenticação no AuditLog:', err);
+      }
+    }
+  }
+
+  async redefinirSenha(
+    data: RedefinirSenhaInput,
+    context?: { ip?: string | undefined }
+  ): Promise<{ reset: boolean }> {
     const tokenHash = hashAuthToken(data.token.trim());
     const record = await this.authTokenRepository.findValidByHash(
       tokenHash,
@@ -397,6 +427,15 @@ class AuthService extends BaseService {
       }),
     ]);
 
+    loginThrottle.clear(record.usuario.email);
+
+    await this.recordAuthAudit({
+      acao: 'AUTH_PASSWORD_RESET_COMPLETED',
+      usuarioId: record.usuario.id,
+      metadados: { tokensRevogados: true },
+      ip: context?.ip,
+    });
+
     await mailService.sendPasswordChanged({
       to: record.usuario.email,
       nome: record.usuario.nome,
@@ -406,13 +445,50 @@ class AuthService extends BaseService {
     return { reset: true };
   }
 
-  async login(data: LoginInput): Promise<LoginResponse> {
+  async login(data: LoginInput, context?: { ip?: string | undefined }): Promise<LoginResponse> {
     const email = data.email.trim().toLowerCase();
+
+    const lockState = loginThrottle.checkLock(email);
+    if (lockState.locked) {
+      const waitMinutes = Math.max(1, Math.ceil(lockState.retryAfterSeconds / 60));
+      await this.recordAuthAudit({
+        acao: 'AUTH_LOGIN_LOCKED',
+        usuarioId: null,
+        metadados: { retryAfterSeconds: lockState.retryAfterSeconds },
+        ip: context?.ip,
+      });
+      throw new AppError(
+        'ACCOUNT_TEMPORARILY_LOCKED',
+        `Muitas tentativas de login falhas. Aguarde ${waitMinutes} minuto(s) antes de tentar novamente.`,
+        HttpStatus.TOO_MANY_REQUESTS
+      );
+    }
+
     const usuario = await this.usuarioRepository.findByEmail(email);
     const hashAlvo = usuario?.password ?? DUMMY_BCRYPT_HASH;
     const senhaValida = await bcrypt.compare(data.password, hashAlvo);
 
     if (!usuario || usuario.deletedAt !== null || !senhaValida) {
+      const failureState = loginThrottle.recordFailure(email);
+      await this.recordAuthAudit({
+        acao: 'AUTH_LOGIN_FAILED',
+        usuarioId: usuario && usuario.deletedAt === null ? usuario.id : null,
+        metadados: {
+          reason: 'INVALID_CREDENTIALS',
+          accountLocked: failureState.locked,
+        },
+        ip: context?.ip,
+      });
+
+      if (failureState.locked) {
+        const waitMinutes = Math.max(1, Math.ceil(failureState.retryAfterSeconds / 60));
+        throw new AppError(
+          'ACCOUNT_TEMPORARILY_LOCKED',
+          `Muitas tentativas de login falhas. Aguarde ${waitMinutes} minuto(s) antes de tentar novamente.`,
+          HttpStatus.TOO_MANY_REQUESTS
+        );
+      }
+
       throw new AppError(
         'INVALID_CREDENTIALS',
         'Email ou senha inválidas.',
@@ -431,6 +507,12 @@ class AuthService extends BaseService {
     }
 
     if (usuario.emailVerifiedAt === null) {
+      await this.recordAuthAudit({
+        acao: 'AUTH_LOGIN_FAILED',
+        usuarioId: usuario.id,
+        metadados: { reason: 'EMAIL_NOT_VERIFIED' },
+        ip: context?.ip,
+      });
       throw new AppError(
         'EMAIL_NOT_VERIFIED',
         'Confirme seu e-mail com o código de 6 dígitos enviado antes de acessar.',
@@ -439,6 +521,12 @@ class AuthService extends BaseService {
     }
 
     if (!usuario.isActive) {
+      await this.recordAuthAudit({
+        acao: 'AUTH_LOGIN_FAILED',
+        usuarioId: usuario.id,
+        metadados: { reason: 'USER_INACTIVE' },
+        ip: context?.ip,
+      });
       throw new AppError(
         'USER_INACTIVE',
         'Sua conta está aguardando aprovação de um administrador.',
@@ -446,11 +534,25 @@ class AuthService extends BaseService {
       );
     }
 
+    loginThrottle.clear(email);
+
+    const tokenJti = crypto.randomUUID();
     const token = jwt.sign(
       { id: usuario.id, isAdmin: usuario.isAdmin },
       secret,
-      { algorithm: 'HS256', expiresIn: '1d' }
+      {
+        algorithm: 'HS256',
+        expiresIn: getJwtExpiresIn() as NonNullable<jwt.SignOptions['expiresIn']>,
+        jwtid: tokenJti,
+      }
     );
+
+    await this.recordAuthAudit({
+      acao: 'AUTH_LOGIN_SUCCESS',
+      usuarioId: usuario.id,
+      metadados: { isAdmin: usuario.isAdmin },
+      ip: context?.ip,
+    });
 
     return {
       user: {
@@ -463,6 +565,28 @@ class AuthService extends BaseService {
       },
       token,
     };
+  }
+
+  async logout(params: {
+    usuarioId: number;
+    tokenJti?: string | undefined;
+    tokenExp?: number | undefined;
+    ip?: string | undefined;
+  }): Promise<void> {
+    if (params.tokenJti) {
+      const expiresAtMs =
+        typeof params.tokenExp === 'number'
+          ? params.tokenExp * 1000
+          : Date.now() + 24 * 60 * 60 * 1000;
+      tokenRevocationStore.revoke(params.tokenJti, expiresAtMs);
+    }
+
+    await this.recordAuthAudit({
+      acao: 'AUTH_LOGOUT',
+      usuarioId: params.usuarioId,
+      metadados: { tokenRevoked: Boolean(params.tokenJti) },
+      ip: params.ip,
+    });
   }
 }
 

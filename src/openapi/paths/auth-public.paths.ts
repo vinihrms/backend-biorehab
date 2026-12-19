@@ -144,11 +144,22 @@ export const authAndPublicPaths: OpenApiPaths = {
     post: createOperation({
       tag: 'Autenticação e Saúde',
       summary: 'Autenticar usuário (JWT)',
-      description: 'Retorna o token JWT para uso no cabeçalho `Authorization: Bearer <token>`.',
+      description:
+        'Retorna o token JWT para uso no cabeçalho `Authorization: Bearer <token>` (e opcionalmente define cookie HttpOnly quando `AUTH_COOKIE_ENABLED=true`). Possui proteção contra força bruta por IP e por conta.',
       isPublic: true,
       requestBody: jsonBody(loginSchema),
       successDescription: 'Login efetuado com sucesso.',
       errors: [401, 403],
+    }),
+  },
+
+  '/api/auth/logout': {
+    post: createOperation({
+      tag: 'Autenticação e Saúde',
+      summary: 'Encerrar sessão e revogar token atual',
+      description:
+        'Revoga o `jti` do token JWT atual no servidor, limpa o cookie HttpOnly (se habilitado) e registra evento `AUTH_LOGOUT` no `AuditLog`.',
+      successDescription: 'Sessão encerrada com sucesso.',
     }),
   },
 

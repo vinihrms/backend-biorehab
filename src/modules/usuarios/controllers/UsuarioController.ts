@@ -35,6 +35,7 @@ class UsuarioController {
       (req as Request & { usuarioLogado: { id: number } }).usuarioLogado.id,
       Number(req.params.usuarioId),
       atualizarUsuarioSchema.parse(req.body),
+      { ip: req.ip },
     );
     return sendSuccess(res, { data: usuario }, HttpStatus.OK);
   };
@@ -43,6 +44,7 @@ class UsuarioController {
     await this.usuarioService.excluir(
       (req as Request & { usuarioLogado: { id: number } }).usuarioLogado.id,
       Number(req.params.usuarioId),
+      { ip: req.ip },
     );
     return sendSuccess(res, { data: null }, HttpStatus.NO_CONTENT);
   };

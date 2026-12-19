@@ -5,6 +5,7 @@ import {
   authRateLimiter,
   emailAuthRateLimiter,
   heavyOperationRateLimiter,
+  loginRateLimiter,
   publicRecruitmentReadLimiter,
   publicRecruitmentSubmitLimiter,
 } from './middlewares/rate-limit.middleware';
@@ -52,16 +53,25 @@ routes.get(
   asyncHandler(authController.validarTokenRedefinicao)
 );
 routes.post('/api/auth/redefinir-senha', authRateLimiter, asyncHandler(authController.redefinirSenha));
-routes.post('/api/auth/login', authRateLimiter, asyncHandler(authController.login));
+routes.post('/api/auth/login', loginRateLimiter, asyncHandler(authController.login));
+routes.post('/api/auth/logout', autenticacaoMiddleware, asyncHandler(authController.logout));
 
 routes.get(
   '/api/auth/me',
   autenticacaoMiddleware,
   (req: RequestAutenticado, res: Response) => {
+    const usuario = req.usuarioLogado
+      ? {
+          id: req.usuarioLogado.id,
+          isAdmin: req.usuarioLogado.isAdmin,
+          canCreateStudy: req.usuarioLogado.canCreateStudy,
+        }
+      : null;
+
     return sendSuccess(
       res,
       {
-        data: req.usuarioLogado ?? null,
+        data: usuario,
         message: 'Voce acessou uma rota protegida com sucesso!',
       },
       HttpStatus.OK

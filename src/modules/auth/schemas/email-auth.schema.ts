@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { strongPasswordSchema } from '../../../security/passwordPolicy';
 
 export const esqueciSenhaSchema = z.object({
   email: z.string().trim().email('Email inválido.').max(254),
@@ -10,7 +11,7 @@ export const validarResetTokenQuerySchema = z.object({
 
 export const redefinirSenhaSchema = z.object({
   token: z.string().trim().min(16, 'Token inválido.').max(128),
-  password: z.string().min(6, 'Senha deve ter pelo menos 6 caracteres.').max(255),
+  password: strongPasswordSchema,
 });
 
 export const verificarEmailSchema = z.object({
