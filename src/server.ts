@@ -94,11 +94,36 @@ export function createApp() {
     next();
   });
 
+  const isMaintenanceMode = () =>
+    !process.env.VITEST && process.env.MAINTENANCE_MODE !== 'false';
+
   app.get('/api/health', (_req, res) => {
-    res.json({
+    if (isMaintenanceMode()) {
+      return res.json({
+        status: 'maintenance',
+        message: 'Sistema do BioRehab Lab temporariamente em manutenção para migração de infraestrutura.',
+      });
+    }
+    return res.json({
       status: 'ok',
       message: 'Backend do BioRehab Lab online!',
     });
+  });
+
+  app.use((_req, res, next) => {
+    if (isMaintenanceMode()) {
+      res.setHeader('Retry-After', '3600');
+      return sendError(
+        res,
+        {
+          code: 'SERVICE_UNAVAILABLE',
+          message:
+            'Sistema temporariamente em manutenção para migração de infraestrutura. Voltaremos em breve.',
+        },
+        HttpStatus.SERVICE_UNAVAILABLE
+      );
+    }
+    return next();
   });
 
   app.use(routes);
