@@ -95,7 +95,7 @@ export function createApp() {
   });
 
   const isMaintenanceMode = () =>
-    !process.env.VITEST && process.env.MAINTENANCE_MODE !== 'false';
+    !process.env.VITEST && process.env.MAINTENANCE_MODE === 'true';
 
   app.get('/api/health', (_req, res) => {
     if (isMaintenanceMode()) {
